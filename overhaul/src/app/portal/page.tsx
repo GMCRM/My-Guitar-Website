@@ -2,7 +2,6 @@
 
 import { apiFetch } from '@/lib/apiFetch';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import {
   DocumentTextIcon,
@@ -68,6 +67,217 @@ const PORTAL_TABS: { id: PortalTab; label: string; icon: typeof FireIcon }[] = [
   { id: 'videos', label: 'Videos', icon: SpeakerWaveIcon },
   { id: 'tuner', label: 'Tuner', icon: WrenchScrewdriverIcon },
 ];
+
+// Video Player Component (simplified version based on music page)
+const VideoPlayer = ({ videos, currentIndex, onVideoChange }: any) => {
+  const [player, setPlayer] = useState<any>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentKey, setCurrentKey] = useState(0);
+  
+  const currentVideo = videos[currentIndex];
+
+  // Load YouTube Player API
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentVideo) return;
+
+    // Load YouTube API if not already loaded
+    if (!window.YT) {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      document.body.appendChild(script);
+
+      window.onYouTubeIframeAPIReady = () => {
+        initializePlayer();
+      };
+    } else {
+      initializePlayer();
+    }
+  }, [currentVideo?.youtube_id, currentKey]);
+
+  const initializePlayer = () => {
+    if (!window.YT || !window.YT.Player || !currentVideo) return;
+
+    // Destroy old player if it exists
+    if (player) {
+      try {
+        player.destroy();
+      } catch (error) {
+        console.log('Error destroying old player:', error);
+      }
+      setPlayer(null);
+    }
+
+    try {
+      const newPlayer = new window.YT.Player(`youtube-player-${currentKey}`, {
+        height: '100%',
+        width: '100%',
+        videoId: currentVideo.youtube_id,
+        playerVars: {
+          rel: 0,
+          modestbranding: 1,
+          controls: 1,
+          autoplay: 0,
+          origin: window.location.origin,
+        },
+        events: {
+          onReady: (event: any) => {
+            setPlayer(event.target);
+          },
+          onError: (event: any) => {
+            console.error('YouTube player error:', event.data);
+          }
+        },
+      });
+    } catch (error) {
+      console.error('Error creating YouTube player:', error);
+    }
+  };
+
+  const togglePlay = () => {
+    if (player) {
+      if (isPlaying) {
+        player.pauseVideo();
+        setIsPlaying(false);
+      } else {
+        player.playVideo();
+        setIsPlaying(true);
+      }
+    }
+  };
+
+  const selectVideo = (index: number) => {
+    onVideoChange(index);
+    setIsPlaying(false);
+    setCurrentKey(prev => prev + 1);
+  };
+
+  if (!currentVideo) {
+    return (
+      <div className="h-96 flex items-center justify-center bg-gray-100">
+        <p className="text-gray-500">No videos available</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Main Video Player */}
+      <div className="aspect-video rounded-2xl overflow-hidden mb-6 relative">
+        <div
+          id={`youtube-player-${currentKey}`}
+          className="w-full h-full rounded-2xl"
+        ></div>
+      </div>
+      
+      {/* Video Info */}
+      <div className="mb-6">
+        <div className="mb-4">
+          <h3 className="text-xl font-bold text-white mb-2">
+            {currentVideo.title}
+          </h3>
+          {currentVideo.description && (
+            <p className="text-white text-opacity-70 text-sm">
+              {currentVideo.description}
+            </p>
+          )}
+        </div>
+        
+        {/* Video Controls - Centered on mobile, right-aligned on desktop */}
+        <div className="flex items-center justify-center space-x-4 sm:justify-end">
+          <button
+            onClick={() => {
+              const newIndex = (currentIndex - 1 + videos.length) % videos.length;
+              selectVideo(newIndex);
+            }}
+            className="p-3 rounded-full hover:scale-110 transition-transform"
+            style={{backgroundColor: '#BC6A1B'}}
+            disabled={videos.length <= 1}
+          >
+            <BackwardIcon className="w-6 h-6 text-white" />
+          </button>
+          
+          <button
+            onClick={togglePlay}
+            className="p-4 rounded-full hover:scale-110 transition-transform"
+            style={{backgroundColor: '#602718'}}
+          >
+            {isPlaying ? (
+              <div className="w-8 h-8 flex items-center justify-center">
+                <div className="w-2 h-6 bg-white rounded mr-1"></div>
+                <div className="w-2 h-6 bg-white rounded"></div>
+              </div>
+            ) : (
+              <PlayIcon className="w-8 h-8 text-white ml-1" />
+            )}
+          </button>
+          
+          <button
+            onClick={() => {
+              const newIndex = (currentIndex + 1) % videos.length;
+              selectVideo(newIndex);
+            }}
+            className="p-3 rounded-full hover:scale-110 transition-transform"
+            style={{backgroundColor: '#BC6A1B'}}
+            disabled={videos.length <= 1}
+          >
+            <ForwardIcon className="w-6 h-6 text-white" />
+          </button>
+        </div>
+      </div>
+      
+      {/* Video List */}
+      {videos.length > 1 && (
+        <div className="border-t border-white border-opacity-20 pt-6">
+          <h4 className="text-lg font-semibold text-white mb-4">Assigned Videos ({videos.length})</h4>
+          <div className="space-y-3 max-h-64 overflow-y-auto">
+            {videos.map((video: any, index: number) => (
+              <button
+                key={video.id}
+                onClick={() => selectVideo(index)}
+                className={`w-full flex items-center space-x-4 p-3 rounded-xl transition-all hover:bg-white hover:bg-opacity-10 ${
+                  index === currentIndex ? 'ring-2 ring-orange-400 bg-orange-900 bg-opacity-30' : ''
+                }`}
+              >
+                <div className="relative flex-shrink-0">
+                  <img
+                    src={video.thumbnail_url || `https://img.youtube.com/vi/${video.youtube_id}/mqdefault.jpg`}
+                    alt={video.title}
+                    className="w-20 h-12 object-cover rounded-lg"
+                  />
+                  {index === currentIndex && (
+                    <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
+                      <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{backgroundColor: '#BC6A1B'}}>
+                        <PlayIcon className="w-3 h-3 text-white ml-0.5" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 text-left">
+                  <p className={`font-medium text-sm line-clamp-1 ${
+                    index === currentIndex ? 'text-white' : 'text-white'
+                  }`}>
+                    {video.title}
+                  </p>
+                  {video.description && (
+                    <p className={`text-xs line-clamp-1 ${
+                      index === currentIndex ? 'text-white text-opacity-80' : 'text-white text-opacity-60'
+                    }`}>
+                      {video.description}
+                    </p>
+                  )}
+                </div>
+                <div className="text-xs text-white text-opacity-60">
+                  {index + 1}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const StudentPortal = () => {
   const router = useRouter();
@@ -753,216 +963,6 @@ const StudentPortal = () => {
     }
   };
 
-// Video Player Component (simplified version based on music page)
-const VideoPlayer = ({ videos, currentIndex, onVideoChange }: any) => {
-  const [player, setPlayer] = useState<any>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentKey, setCurrentKey] = useState(0);
-  
-  const currentVideo = videos[currentIndex];
-
-  // Load YouTube Player API
-  useEffect(() => {
-    if (typeof window === 'undefined' || !currentVideo) return;
-
-    // Load YouTube API if not already loaded
-    if (!window.YT) {
-      const script = document.createElement('script');
-      script.src = 'https://www.youtube.com/iframe_api';
-      script.async = true;
-      document.body.appendChild(script);
-
-      window.onYouTubeIframeAPIReady = () => {
-        initializePlayer();
-      };
-    } else {
-      initializePlayer();
-    }
-  }, [currentVideo?.youtube_id, currentKey]);
-
-  const initializePlayer = () => {
-    if (!window.YT || !window.YT.Player || !currentVideo) return;
-
-    // Destroy old player if it exists
-    if (player) {
-      try {
-        player.destroy();
-      } catch (error) {
-        console.log('Error destroying old player:', error);
-      }
-      setPlayer(null);
-    }
-
-    try {
-      const newPlayer = new window.YT.Player(`youtube-player-${currentKey}`, {
-        height: '100%',
-        width: '100%',
-        videoId: currentVideo.youtube_id,
-        playerVars: {
-          rel: 0,
-          modestbranding: 1,
-          controls: 1,
-          autoplay: 0,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (event: any) => {
-            setPlayer(event.target);
-          },
-          onError: (event: any) => {
-            console.error('YouTube player error:', event.data);
-          }
-        },
-      });
-    } catch (error) {
-      console.error('Error creating YouTube player:', error);
-    }
-  };
-
-  const togglePlay = () => {
-    if (player) {
-      if (isPlaying) {
-        player.pauseVideo();
-        setIsPlaying(false);
-      } else {
-        player.playVideo();
-        setIsPlaying(true);
-      }
-    }
-  };
-
-  const selectVideo = (index: number) => {
-    onVideoChange(index);
-    setIsPlaying(false);
-    setCurrentKey(prev => prev + 1);
-  };
-
-  if (!currentVideo) {
-    return (
-      <div className="h-96 flex items-center justify-center bg-gray-100">
-        <p className="text-gray-500">No videos available</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-3xl p-8 shadow-forest" style={{backgroundColor: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(20px)'}}>
-      {/* Main Video Player */}
-      <div className="aspect-video rounded-2xl overflow-hidden mb-6 relative">
-        <div
-          id={`youtube-player-${currentKey}`}
-          className="w-full h-full rounded-2xl"
-        ></div>
-      </div>
-      
-      {/* Video Info */}
-      <div className="mb-6">
-        <div className="mb-4">
-          <h3 className="text-xl font-bold text-white mb-2">
-            {currentVideo.title}
-          </h3>
-          {currentVideo.description && (
-            <p className="text-white text-opacity-70 text-sm">
-              {currentVideo.description}
-            </p>
-          )}
-        </div>
-        
-        {/* Video Controls - Centered on mobile, right-aligned on desktop */}
-        <div className="flex items-center justify-center space-x-4 sm:justify-end">
-          <button
-            onClick={() => {
-              const newIndex = (currentIndex - 1 + videos.length) % videos.length;
-              selectVideo(newIndex);
-            }}
-            className="p-3 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#BC6A1B'}}
-            disabled={videos.length <= 1}
-          >
-            <BackwardIcon className="w-6 h-6 text-white" />
-          </button>
-          
-          <button
-            onClick={togglePlay}
-            className="p-4 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#602718'}}
-          >
-            {isPlaying ? (
-              <div className="w-8 h-8 flex items-center justify-center">
-                <div className="w-2 h-6 bg-white rounded mr-1"></div>
-                <div className="w-2 h-6 bg-white rounded"></div>
-              </div>
-            ) : (
-              <PlayIcon className="w-8 h-8 text-white ml-1" />
-            )}
-          </button>
-          
-          <button
-            onClick={() => {
-              const newIndex = (currentIndex + 1) % videos.length;
-              selectVideo(newIndex);
-            }}
-            className="p-3 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#BC6A1B'}}
-            disabled={videos.length <= 1}
-          >
-            <ForwardIcon className="w-6 h-6 text-white" />
-          </button>
-        </div>
-      </div>
-      
-      {/* Video List */}
-      {videos.length > 1 && (
-        <div className="border-t border-white border-opacity-20 pt-6">
-          <h4 className="text-lg font-semibold text-white mb-4">Assigned Videos ({videos.length})</h4>
-          <div className="space-y-3 max-h-64 overflow-y-auto">
-            {videos.map((video: any, index: number) => (
-              <button
-                key={video.id}
-                onClick={() => selectVideo(index)}
-                className={`w-full flex items-center space-x-4 p-3 rounded-xl transition-all hover:bg-white hover:bg-opacity-10 ${
-                  index === currentIndex ? 'ring-2 ring-orange-400 bg-orange-900 bg-opacity-30' : ''
-                }`}
-              >
-                <div className="relative flex-shrink-0">
-                  <img
-                    src={video.thumbnail_url || `https://img.youtube.com/vi/${video.youtube_id}/mqdefault.jpg`}
-                    alt={video.title}
-                    className="w-20 h-12 object-cover rounded-lg"
-                  />
-                  {index === currentIndex && (
-                    <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{backgroundColor: '#BC6A1B'}}>
-                        <PlayIcon className="w-3 h-3 text-white ml-0.5" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 text-left">
-                  <p className={`font-medium text-sm line-clamp-1 ${
-                    index === currentIndex ? 'text-white' : 'text-white'
-                  }`}>
-                    {video.title}
-                  </p>
-                  {video.description && (
-                    <p className={`text-xs line-clamp-1 ${
-                      index === currentIndex ? 'text-white text-opacity-80' : 'text-white text-opacity-60'
-                    }`}>
-                      {video.description}
-                    </p>
-                  )}
-                </div>
-                <div className="text-xs text-white text-opacity-60">
-                  {index + 1}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
 
   const toggleAssignmentComplete = async (assignmentId: string, completed: boolean) => {
     if (isTeacherReadOnlyMode) {
@@ -1149,110 +1149,81 @@ const VideoPlayer = ({ videos, currentIndex, onVideoChange }: any) => {
               )}
 
               {activeTab === 'videos' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="rounded-xl shadow-xl overflow-hidden"
-                  style={{backgroundColor: '#66732C'}}
-                >
+                <section className="portal-hero rounded-3xl p-4 sm:p-6" aria-label="Videos">
                   {videos.length === 0 ? (
-                    <div className="text-center py-12 p-8">
-                      <PlayIcon className="h-16 w-16 text-white text-opacity-60 mx-auto mb-4" />
-                      {isAdminMode && !selectedStudentId ? (
-                        <>
-                          <p className="text-white text-lg">Please select a student to view their videos.</p>
-                          <p className="text-white text-opacity-80">Use the dropdown above to choose a student.</p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-white text-lg">No videos assigned yet.</p>
-                          <p className="text-white text-opacity-80">Check back later for new educational videos from your instructor.</p>
-                        </>
-                      )}
+                    <div className="py-10 text-center">
+                      <PlayIcon className="mx-auto mb-3 h-12 w-12 portal-hero-muted" aria-hidden="true" />
+                      <p>No videos yet.</p>
+                      <p className="mt-1 text-sm portal-hero-muted">Lesson videos from your teacher will show up here.</p>
                     </div>
                   ) : (
-                    <div className="relative p-8">
-                      <VideoPlayer 
-                        videos={videos}
-                        currentIndex={currentVideoIndex}
-                        onVideoChange={setCurrentVideoIndex}
-                      />
-                    </div>
+                    <VideoPlayer videos={videos} currentIndex={currentVideoIndex} onVideoChange={setCurrentVideoIndex} />
                   )}
-                </motion.div>
+                </section>
               )}
 
               {activeTab === 'schedule' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-xl p-8"
-                >
-                  <div className="flex items-center mb-6">
-                    <CalendarDaysIcon className="h-8 w-8 text-green-700 mr-3" />
-                    <h2 className="text-2xl font-bold text-gray-800">Practice Assignments</h2>
+                <section className="portal-card rounded-3xl p-5 sm:p-8" aria-labelledby="assignments-heading">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h2 id="assignments-heading" className="text-xl font-semibold portal-ink">Assignments</h2>
+                    {assignments.length > 0 && (
+                      <p className="text-sm portal-muted">
+                        {assignments.filter((a) => a.completed).length} of {assignments.length} done
+                      </p>
+                    )}
                   </div>
 
                   {isTeacherReadOnlyMode && (
-                    <p className="mb-4 text-sm text-gray-600">Read-only mode: assignment completion cannot be changed here.</p>
+                    <p className="mt-2 text-sm portal-muted">Read-only view: only the student can check these off.</p>
                   )}
 
                   {assignments.length === 0 ? (
-                    <div className="text-center py-12">
-                      <CalendarDaysIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-600 text-lg">No assignments scheduled yet.</p>
-                      <p className="text-gray-500">Your practice assignments will appear here.</p>
+                    <div className="py-10 text-center">
+                      <CalendarDaysIcon className="mx-auto mb-3 h-12 w-12 portal-muted" aria-hidden="true" />
+                      <p className="portal-ink">No assignments yet.</p>
+                      <p className="mt-1 text-sm portal-muted">What to work on this week will show up here.</p>
                     </div>
                   ) : (
-                    <div className="grid gap-4">
-                      {assignments.map((assignment, index) => (
-                        <motion.div
-                          key={assignment.id}
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: index * 0.1 }}
-                          className={`border rounded-lg p-4 transition-all ${
-                            assignment.completed
-                              ? 'border-green-200 bg-green-50'
-                              : 'border-gray-200 bg-white hover:shadow-md'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-3">
-                              <button
-                                onClick={() => toggleAssignmentComplete(assignment.id, assignment.completed)}
-                                disabled={isTeacherReadOnlyMode}
-                                className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${
+                    <ul className="mt-5 space-y-3">
+                      {[...assignments]
+                        .sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)))
+                        .map((assignment) => (
+                          <li key={assignment.id}>
+                            <button
+                              type="button"
+                              onClick={() => toggleAssignmentComplete(assignment.id, assignment.completed)}
+                              disabled={isTeacherReadOnlyMode}
+                              aria-pressed={Boolean(assignment.completed)}
+                              className={`flex w-full items-start gap-4 rounded-2xl border p-4 text-left ${
+                                assignment.completed
+                                  ? 'border-transparent bg-[var(--portal-paper)]'
+                                  : 'border-[var(--portal-line)] bg-white hover:border-[var(--portal-forest)]'
+                              } disabled:cursor-default`}
+                            >
+                              <span
+                                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
                                   assignment.completed
-                                    ? 'border-green-500 bg-green-500'
-                                    : 'border-gray-300 hover:border-green-400'
-                                } ${isTeacherReadOnlyMode ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                    ? 'border-[var(--portal-forest)] bg-[var(--portal-forest)] text-white'
+                                    : 'border-[#a89a85]'
+                                }`}
+                                aria-hidden="true"
                               >
-                                {assignment.completed && (
-                                  <CheckIcon className="h-4 w-4 text-white" />
-                                )}
-                              </button>
-                              <div>
-                                <h3 className={`font-semibold ${
-                                  assignment.completed ? 'text-green-800' : 'text-gray-800'
-                                }`}>
+                                {assignment.completed && <CheckIcon className="h-4 w-4" strokeWidth={3} />}
+                              </span>
+                              <span className="min-w-0">
+                                <span className={`block text-base font-semibold ${assignment.completed ? 'portal-muted line-through decoration-1' : 'portal-ink'}`}>
                                   {assignment.title}
-                                </h3>
-                                <p className={`text-sm whitespace-pre-wrap ${
-                                  assignment.completed ? 'text-green-600' : 'text-gray-600'
-                                }`}>
-                                  {assignment.description}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </motion.div>
-                      ))}
-                    </div>
+                                </span>
+                                {assignment.description && (
+                                  <span className="mt-1 block whitespace-pre-wrap text-sm portal-muted">{assignment.description}</span>
+                                )}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
                   )}
-                </motion.div>
+                </section>
               )}
 
               {activeTab === 'habits' && (
@@ -1271,165 +1242,118 @@ const VideoPlayer = ({ videos, currentIndex, onVideoChange }: any) => {
               )}
 
               {activeTab === 'tuner' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-xl p-4 sm:p-8"
-                >
-                  <div className="flex items-center mb-6">
-                    <MusicalNoteIcon className="h-8 w-8 text-green-700 mr-3" />
-                    <h2 className="text-2xl font-bold text-gray-800">Guitar Tuner</h2>
-                  </div>
+                <section className="portal-card rounded-3xl p-5 sm:p-8" aria-labelledby="tuner-heading">
+                  <h2 id="tuner-heading" className="text-xl font-semibold portal-ink">Tuner</h2>
 
                   {!tunerSupported ? (
-                    <div className="text-center py-12">
-                      <MicrophoneIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-600 text-lg">Microphone access is not supported in this browser.</p>
-                      <p className="text-gray-500">Please use a modern browser with HTTPS or localhost.</p>
+                    <div className="py-10 text-center">
+                      <MicrophoneIcon className="mx-auto mb-3 h-12 w-12 portal-muted" aria-hidden="true" />
+                      <p className="portal-ink">This browser can&apos;t use the microphone.</p>
+                      <p className="mt-1 text-sm portal-muted">Try Safari or Chrome on an up-to-date phone.</p>
                     </div>
                   ) : (
-                    <div className="max-w-lg mx-auto">
-                      {/* String Selection - NOW AT TOP */}
-                      <div className="mb-6">
-                        <p className="text-sm text-gray-600 mb-3 text-center">Select String</p>
-                        <div className="flex flex-wrap justify-center gap-2">
-                          <button
-                            onClick={() => selectTunerString('AUTO')}
-                            className={`px-3 sm:px-4 py-2 rounded-lg font-medium transition-all text-sm sm:text-base ${
-                              tunerSelectedTarget === 'AUTO'
-                                ? 'bg-green-600 text-white shadow-md'
-                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    <div className="mx-auto mt-5 max-w-lg">
+                      {/* Readout first: big enough to read with the phone on a stand */}
+                      <div
+                        className={`rounded-3xl p-5 text-center text-white transition-colors duration-300 ${
+                          tunerIsInTune ? 'bg-[#3f5a26]' : 'bg-[var(--portal-deep)]'
+                        }`}
+                        aria-live="polite"
+                      >
+                        <p className="text-sm text-[#d9e4c8]">
+                          {tunerSelectedTarget === 'AUTO' ? 'Auto' : `String ${tunerSelectedTarget}`}
+                          {tunerFrequency ? ` · ${tunerFrequency.toFixed(1)} Hz` : ''}
+                        </p>
+                        <p className="mt-1 text-6xl font-bold tabular-nums sm:text-7xl">{tunerNote}</p>
+                        <p className="mt-2 text-lg font-semibold">
+                          {!tunerRunning
+                            ? 'Tap Start, then play one string'
+                            : tunerIsInTune
+                            ? 'In tune'
+                            : tunerFrequency
+                            ? tunerCents < 0
+                              ? `Flat by ${Math.abs(tunerCents)} cents: tighten`
+                              : `Sharp by ${tunerCents} cents: loosen`
+                            : tunerStatus}
+                        </p>
+
+                        <div ref={tunerMeterRef} className="relative mt-5 h-14" aria-hidden="true">
+                          <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/15" />
+                          <div className="absolute left-1/2 top-1/2 h-10 w-[10%] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-[#87aa6a]/35" />
+                          <div className="absolute inset-x-0 bottom-0 flex justify-between text-xs text-white/70">
+                            <span>flat</span>
+                            <span>sharp</span>
+                          </div>
+                          <div
+                            className={`absolute top-1 h-10 w-1.5 -translate-x-1/2 rounded-full transition-[left] duration-100 ${
+                              tunerIsInTune ? 'bg-[#b9dc8f]' : tunerIsSettling ? 'bg-amber-300' : 'bg-[#f2b794]'
                             }`}
-                          >
-                            Auto
-                          </button>
-                          {GUITAR_STRINGS.map((string) => (
-                            <button
-                              key={string.name}
-                              onClick={() => selectTunerString(string.name)}
-                              className={`px-3 sm:px-4 py-2 rounded-lg font-medium transition-all text-sm sm:text-base ${
-                                tunerSelectedTarget === string.name
-                                  ? 'bg-green-600 text-white shadow-md'
-                                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                              }`}
-                            >
-                              {string.name}
-                            </button>
-                          ))}
+                            style={{
+                              // ±50 cents spans the full width; the green band is ±5 cents.
+                              left: `${50 + Math.max(-50, Math.min(50, tunerCents))}%`,
+                              opacity: tunerRunning ? Math.max(0.4, tunerConfidence) : 0.3,
+                            }}
+                          />
                         </div>
                       </div>
 
-                      {/* Controls - NOW AT TOP, Mobile Optimized */}
-                      <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 mb-6">
+                      <div className="mt-5 flex gap-3">
                         {!tunerRunning ? (
                           <button
+                            type="button"
                             onClick={startTuner}
-                            disabled={!tunerSupported}
-                            className="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="portal-button inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold"
                           >
-                            <MicrophoneIcon className="h-5 w-5 mr-2" />
-                            Start Tuning
+                            <MicrophoneIcon className="h-5 w-5" aria-hidden="true" />
+                            Start
                           </button>
                         ) : (
                           <button
+                            type="button"
                             onClick={stopTuner}
-                            className="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
+                            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#8a2f1d] px-5 text-base font-semibold text-white"
                           >
-                            <StopIcon className="h-5 w-5 mr-2" />
+                            <StopIcon className="h-5 w-5" aria-hidden="true" />
                             Stop
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={playReferenceBeep}
                           disabled={tunerSelectedTarget === 'AUTO'}
-                          className="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-6 py-3 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="portal-icon-button inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold disabled:opacity-40"
+                          title={tunerSelectedTarget === 'AUTO' ? 'Pick a string to hear its note' : undefined}
                         >
-                          <SpeakerWaveIcon className="h-5 w-5 mr-2" />
-                          Reference Beep
+                          <SpeakerWaveIcon className="h-5 w-5" aria-hidden="true" />
+                          Hear note
                         </button>
                       </div>
 
-                      {/* Status Display */}
-                      <div className="text-center mb-4">
-                        <p className={`text-lg font-medium ${
-                          tunerIsInTune ? 'text-green-600' : 
-                          tunerIsSettling ? 'text-amber-600' : 'text-gray-600'
-                        }`}>
-                          {tunerStatus}
-                        </p>
-                      </div>
-
-                      {/* Tuning Meter */}
-                      <div 
-                        ref={tunerMeterRef}
-                        className="relative h-24 bg-gray-100 rounded-xl mb-6 overflow-hidden"
-                      >
-                        {/* Scale markers */}
-                        <div className="absolute inset-0 flex items-center justify-between px-4">
-                          <span className="text-xs text-gray-400 font-mono">-50</span>
-                          <span className="text-xs text-gray-400 font-mono">-25</span>
-                          <span className="text-xs text-green-600 font-bold">0</span>
-                          <span className="text-xs text-gray-400 font-mono">+25</span>
-                          <span className="text-xs text-gray-400 font-mono">+50</span>
+                      <fieldset className="mt-5">
+                        <legend className="mb-2 text-sm portal-muted">String</legend>
+                        <div className="grid grid-cols-7 gap-1.5">
+                          {[{ name: 'AUTO', label: 'Auto' }, ...GUITAR_STRINGS.map((s) => ({ name: s.name, label: s.name }))].map((option) => (
+                            <button
+                              key={option.name}
+                              type="button"
+                              onClick={() => selectTunerString(option.name)}
+                              aria-pressed={tunerSelectedTarget === option.name}
+                              className={`min-h-12 rounded-xl text-sm font-semibold ${
+                                tunerSelectedTarget === option.name ? 'portal-button' : 'portal-icon-button'
+                              }`}
+                            >
+                              {option.label}
+                            </button>
+                          ))}
                         </div>
+                      </fieldset>
 
-                        {/* Needle */}
-                        <div 
-                          className={`absolute top-1/2 left-1/2 w-1 h-16 -mt-8 rounded-full transition-all duration-75 ${
-                            tunerIsInTune ? 'bg-green-500 shadow-lg shadow-green-500/50' : 
-                            tunerIsSettling ? 'bg-amber-400' : 'bg-red-500'
-                          }`}
-                          style={{ 
-                            transform: `translateX(calc(-50% + ${Math.max(-50, Math.min(50, tunerCents)) * 2}px))`,
-                            opacity: tunerRunning ? Math.max(0.4, tunerConfidence) : 0.3
-                          }}
-                        />
-                      </div>
-
-                      {/* Frequency Display */}
-                      <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6 text-center">
-                        <div className="bg-gray-50 rounded-lg p-3 sm:p-4">
-                          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">String</p>
-                          <p className="text-lg sm:text-2xl font-bold text-gray-800">
-                            {tunerSelectedTarget === 'AUTO' ? 'Auto' : tunerSelectedTarget}
-                          </p>
-                        </div>
-                        <div className="bg-gray-50 rounded-lg p-3 sm:p-4">
-                          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Frequency</p>
-                          <p className="text-lg sm:text-2xl font-bold text-gray-800">
-                            {tunerFrequency ? tunerFrequency.toFixed(1) : '—'}
-                            <span className="text-xs sm:text-sm font-normal text-gray-500"> Hz</span>
-                          </p>
-                        </div>
-                        <div className="bg-gray-50 rounded-lg p-3 sm:p-4">
-                          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Note</p>
-                          <p className="text-lg sm:text-2xl font-bold text-gray-800">{tunerNote}</p>
-                        </div>
-                      </div>
-
-                      {/* Cents Display */}
-                      <div className="text-center mb-6">
-                        <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Cents</p>
-                        <p className={`text-3xl sm:text-4xl font-bold ${
-                          tunerIsInTune ? 'text-green-600' : 
-                          Math.abs(tunerCents) <= 10 ? 'text-amber-600' : 'text-red-600'
-                        }`}>
-                          {tunerCents > 0 ? '+' : ''}{tunerCents}
-                        </p>
-                      </div>
-
-                      {/* Tips */}
-                      <div className="p-4 bg-green-50 rounded-lg">
-                        <p className="text-sm text-green-800">
-                          <strong>Tips:</strong> Play a single string clearly near your device&apos;s microphone. 
-                          Select a specific string for more accurate tuning, or use Auto mode for quick detection.
-                          The green center zone indicates you&apos;re in tune (within ±5 cents).
-                        </p>
-                      </div>
+                      <p className="mt-5 text-sm portal-muted">
+                        Hold the phone near the guitar and play one string at a time. Picking a string is more accurate than Auto.
+                      </p>
                     </div>
                   )}
-                </motion.div>
+                </section>
               )}
 
               {/* Practice Tab */}

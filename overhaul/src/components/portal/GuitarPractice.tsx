@@ -2,7 +2,6 @@
 
 import { apiFetch } from '@/lib/apiFetch';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
 import {
   SpeakerWaveIcon,
   MusicalNoteIcon,
@@ -76,15 +75,9 @@ export default function GuitarPractice({ userId }: Props) {
 
   if (loading) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="flex items-center justify-center py-16"
-      >
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600" />
-        <span className="ml-3 text-gray-600">Loading practice tools...</span>
-      </motion.div>
+      <div className="portal-card flex items-center justify-center rounded-3xl py-16" aria-busy="true">
+        <span className="portal-muted">Loading practice tools…</span>
+      </div>
     );
   }
 
@@ -92,218 +85,133 @@ export default function GuitarPractice({ userId }: Props) {
 
   if (hasNoContent) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-xl overflow-hidden"
-      >
-        <div className="text-center py-12 p-8">
-          <MusicalNoteIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-          <p className="text-gray-600 text-lg">No practice content assigned yet.</p>
-          <p className="text-gray-500 mt-2">Your teacher will assign backing tracks, strumming patterns, and keys for you to practice.</p>
-        </div>
-      </motion.div>
+      <section className="portal-card rounded-3xl p-8 text-center">
+        <MusicalNoteIcon className="mx-auto mb-3 h-12 w-12 portal-muted" aria-hidden="true" />
+        <p className="portal-ink">Nothing to play along with yet.</p>
+        <p className="mt-1 text-sm portal-muted">
+          Your teacher will add backing tracks, keys and strumming patterns for you here.
+        </p>
+      </section>
     );
   }
 
-  const allSelected = selectedTrack && selectedKey && selectedPattern;
+  const chip = (selected: boolean) =>
+    `min-h-11 rounded-xl px-4 text-sm font-semibold ${selected ? 'portal-button' : 'portal-icon-button'}`;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.3 }}
-      className="space-y-6"
-    >
-      {/* Hidden audio element */}
+    <div className="space-y-6">
       <audio ref={audioRef} loop preload="none" onEnded={() => setIsPlaying(false)} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* ======= SELECTION PANEL (compact sidebar) ======= */}
-        <div className="lg:col-span-1 space-y-4">
-          {/* Backing Tracks */}
-          {tracks.length > 0 && (
-            <div className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-lg p-4">
-              <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center">
-                <SpeakerWaveIcon className="h-4 w-4 mr-1.5 text-green-600" />
-                Backing Track
-              </h3>
-              <div className="space-y-1.5">
-                {tracks.map((track) => (
-                  <button
-                    key={track.id}
-                    onClick={() => handleSelectTrack(track)}
-                    className={`w-full text-left px-3 py-2 rounded-lg border-2 transition-all duration-200 text-sm ${
-                      selectedTrack?.id === track.id
-                        ? 'bg-green-600 text-white border-green-600 shadow-md'
-                        : 'bg-white text-gray-800 border-gray-200 hover:border-green-300 hover:bg-green-50'
-                    }`}
-                  >
-                    {track.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+      {/* What to play, readable from a music stand */}
+      <section className="portal-hero rounded-3xl p-5 sm:p-8" aria-labelledby="play-along-heading">
+        <h2 id="play-along-heading" className="text-sm font-medium portal-hero-muted">
+          {selectedTrack ? selectedTrack.name : 'Pick a backing track below'}
+          {selectedKey ? ` · Key of ${selectedKey.key_name}` : ''}
+        </h2>
 
-          {/* Musical Keys */}
-          {keys.length > 0 && (
-            <div className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-lg p-4">
-              <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center">
-                <MusicalNoteIcon className="h-4 w-4 mr-1.5 text-amber-600" />
-                Key Selection
-              </h3>
-              <div className="grid grid-cols-2 gap-1.5">
-                {keys.map((key) => (
-                  <button
-                    key={key.id}
-                    onClick={() => setSelectedKey(key)}
-                    className={`px-3 py-2 rounded-lg font-medium border-2 transition-all duration-200 text-sm ${
-                      selectedKey?.id === key.id
-                        ? 'bg-amber-500 text-white border-amber-500 shadow-md'
-                        : 'bg-white text-gray-800 border-gray-200 hover:border-amber-300 hover:bg-amber-50'
-                    }`}
-                  >
-                    Key of {key.key_name}
-                  </button>
-                ))}
-              </div>
+        <div className="mt-5 grid grid-cols-3 gap-2 text-center" aria-label="Chord progression">
+          {([
+            ['I', selectedKey?.chord_i],
+            ['IV', selectedKey?.chord_iv],
+            ['V', selectedKey?.chord_v],
+          ] as const).map(([degree, chord]) => (
+            <div key={degree} className="rounded-2xl portal-hero-tile py-4">
+              <p className="text-xs portal-hero-muted">{degree}</p>
+              <p className="mt-1 text-4xl font-bold sm:text-5xl">{chord || '–'}</p>
             </div>
-          )}
-
-          {/* Strumming Patterns */}
-          {patterns.length > 0 && (
-            <div className="bg-white bg-opacity-90 backdrop-blur-sm rounded-xl shadow-lg p-4">
-              <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center">
-                <MusicalNoteIcon className="h-4 w-4 mr-1.5 text-purple-600" />
-                Strumming Pattern
-              </h3>
-              <div className="space-y-1.5">
-                {patterns.map((pattern) => (
-                  <button
-                    key={pattern.id}
-                    onClick={() => setSelectedPattern(pattern)}
-                    className={`w-full px-3 py-2.5 rounded-lg border-2 font-mono text-base text-center transition-all duration-200 ${
-                      selectedPattern?.id === pattern.id
-                        ? 'bg-purple-600 text-white border-purple-600 shadow-md'
-                        : 'bg-white text-gray-800 border-gray-200 hover:border-purple-300 hover:bg-purple-50'
-                    }`}
-                  >
-                    <span className="tracking-wider">{pattern.pattern_string}</span>
-                    {pattern.name && (
-                      <span className={`block text-xs font-sans mt-0.5 ${
-                        selectedPattern?.id === pattern.id ? 'text-purple-200' : 'text-gray-500'
-                      }`}>
-                        {pattern.name}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          ))}
         </div>
 
-        {/* ======= PRACTICE DISPLAY PANEL (main focus) ======= */}
-        <div className="lg:col-span-3">
-          <div className="bg-white bg-opacity-95 backdrop-blur-sm rounded-xl shadow-xl p-8 sticky top-8 min-h-[500px]">
-            <h3 className="text-2xl font-bold text-gray-800 mb-8 text-center">Practice Display</h3>
+        <p className="mt-5 text-center font-mono text-3xl tracking-[0.3em] sm:text-4xl" aria-label="Strumming pattern">
+          {selectedPattern ? selectedPattern.pattern_string : '– – – –'}
+        </p>
+        {selectedPattern?.name && <p className="mt-1 text-center text-sm portal-hero-muted">{selectedPattern.name}</p>}
 
-            {/* Selected Info */}
-            <div className="space-y-6 mb-8">
-              <div className="flex justify-between items-center">
-                <span className="text-base text-gray-500">Selected Track:</span>
-                <span className="text-xl font-bold text-gray-800">
-                  {selectedTrack ? selectedTrack.name : <span className="text-gray-400">None</span>}
-                </span>
-              </div>
-              <div className="border-t border-gray-100" />
+        <div className="mt-6">
+          {isPlaying ? (
+            <button
+              type="button"
+              onClick={handleStopPractice}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#f6f1e7] text-lg font-semibold text-[var(--portal-deep)]"
+            >
+              <StopIcon className="h-6 w-6" aria-hidden="true" />
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStartPractice}
+              disabled={!selectedTrack}
+              className="portal-action flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-semibold disabled:opacity-50"
+            >
+              <PlayIcon className="h-6 w-6" aria-hidden="true" />
+              {selectedTrack ? 'Play backing track' : 'Pick a track to start'}
+            </button>
+          )}
+        </div>
+      </section>
 
-              <div className="flex justify-between items-center">
-                <span className="text-base text-gray-500">Selected Key:</span>
-                <span className="text-xl font-bold text-gray-800">
-                  {selectedKey ? `Key of ${selectedKey.key_name}` : <span className="text-gray-400">None</span>}
-                </span>
-              </div>
-              <div className="border-t border-gray-100" />
-
-              {/* Chord Progression */}
-              <div>
-                <span className="text-base text-gray-500">Chord Progression (I – IV – V):</span>
-                {selectedKey ? (
-                  <div className="flex items-center justify-center gap-6 mt-4">
-                    <div className="flex flex-col items-center">
-                      <span className="text-xs text-gray-400 uppercase tracking-wide">I</span>
-                      <span className="text-4xl font-bold text-green-700">{selectedKey.chord_i}</span>
-                    </div>
-                    <span className="text-gray-300 text-3xl">–</span>
-                    <div className="flex flex-col items-center">
-                      <span className="text-xs text-gray-400 uppercase tracking-wide">IV</span>
-                      <span className="text-4xl font-bold text-amber-600">{selectedKey.chord_iv}</span>
-                    </div>
-                    <span className="text-gray-300 text-3xl">–</span>
-                    <div className="flex flex-col items-center">
-                      <span className="text-xs text-gray-400 uppercase tracking-wide">V</span>
-                      <span className="text-4xl font-bold text-purple-600">{selectedKey.chord_v}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xl font-bold text-gray-800 text-center mt-3">—</p>
-                )}
-              </div>
-              <div className="border-t border-gray-100" />
-
-              {/* Strumming Pattern Display */}
-              <div>
-                <span className="text-base text-gray-500">Strumming Pattern:</span>
-                {selectedPattern ? (
-                  <p className="font-mono text-3xl text-center mt-3 tracking-widest text-gray-800">
-                    {selectedPattern.pattern_string}
-                  </p>
-                ) : (
-                  <p className="text-xl font-bold text-gray-800 text-center mt-3">—</p>
-                )}
-              </div>
+      <section className="portal-card space-y-6 rounded-3xl p-5 sm:p-8" aria-label="Choose what to practice">
+        {tracks.length > 0 && (
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold portal-ink">
+              <SpeakerWaveIcon className="h-4 w-4" aria-hidden="true" /> Backing track
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {tracks.map((track) => (
+                <button
+                  key={track.id}
+                  type="button"
+                  aria-pressed={selectedTrack?.id === track.id}
+                  onClick={() => handleSelectTrack(track)}
+                  className={chip(selectedTrack?.id === track.id)}
+                >
+                  {track.name}
+                </button>
+              ))}
             </div>
-
-            {/* Start / Stop Buttons */}
-            <div className="flex gap-4 mt-5">
-              <button
-                onClick={handleStartPractice}
-                disabled={!selectedTrack || isPlaying}
-                className={`flex-1 flex items-center justify-center px-6 py-4 rounded-lg font-semibold text-base transition-all duration-200 ${
-                  !selectedTrack || isPlaying
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                    : 'bg-green-600 text-white hover:bg-green-700 shadow-md hover:shadow-lg'
-                }`}
-              >
-                <PlayIcon className="h-6 w-6 mr-2" />
-                Start Practice
-              </button>
-              <button
-                onClick={handleStopPractice}
-                disabled={!isPlaying}
-                className={`flex-1 flex items-center justify-center px-6 py-4 rounded-lg font-semibold text-base transition-all duration-200 ${
-                  !isPlaying
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                    : 'bg-red-500 text-white hover:bg-red-600 shadow-md hover:shadow-lg'
-                }`}
-              >
-                <StopIcon className="h-6 w-6 mr-2" />
-                Stop
-              </button>
-            </div>
-
-            {/* Helper text */}
-            {!allSelected && (
-              <p className="text-xs text-gray-400 text-center mt-4">
-                Select a track, key, and strumming pattern to begin practicing.
-              </p>
-            )}
           </div>
-        </div>
-      </div>
-    </motion.div>
+        )}
+
+        {keys.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-sm font-semibold portal-ink">Key</h3>
+            <div className="flex flex-wrap gap-2">
+              {keys.map((key) => (
+                <button
+                  key={key.id}
+                  type="button"
+                  aria-pressed={selectedKey?.id === key.id}
+                  onClick={() => setSelectedKey(key)}
+                  className={chip(selectedKey?.id === key.id)}
+                >
+                  {key.key_name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {patterns.length > 0 && (
+          <div>
+            <h3 className="mb-2 text-sm font-semibold portal-ink">Strumming pattern</h3>
+            <div className="flex flex-wrap gap-2">
+              {patterns.map((pattern) => (
+                <button
+                  key={pattern.id}
+                  type="button"
+                  aria-pressed={selectedPattern?.id === pattern.id}
+                  onClick={() => setSelectedPattern(pattern)}
+                  className={`${chip(selectedPattern?.id === pattern.id)} py-2 text-left`}
+                >
+                  <span className="block font-mono text-base tracking-wider">{pattern.pattern_string}</span>
+                  {pattern.name && <span className="block text-xs font-normal opacity-80">{pattern.name}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
