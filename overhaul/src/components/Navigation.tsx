@@ -50,25 +50,30 @@ export default function Navigation() {
   };
 
   useEffect(() => {
-    const getUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUser(user);
-      await checkTeacherAccess(user?.email);
+    // Read the saved session straight from storage (no network) so the header
+    // knows you're signed in right away on every page, instead of showing
+    // "Sign In" while it asks the server.
+    let active = true;
+    const apply = (nextUser: User | null) => {
+      if (!active) return;
+      setUser(nextUser);
       setLoading(false);
+      // Run the teacher lookup outside the auth callback: awaiting a Supabase
+      // query inside onAuthStateChange can stall the auth client.
+      setTimeout(() => { if (active) checkTeacherAccess(nextUser?.email); }, 0);
     };
 
-    getUser();
+    supabase.auth.getSession().then(({ data: { session } }) => apply(session?.user ?? null));
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setUser(session?.user ?? null);
-        await checkTeacherAccess(session?.user?.email);
-        setLoading(false);
-      }
-    );
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      apply(session?.user ?? null);
+    });
 
-    return () => subscription.unsubscribe();
-  }, [supabase.auth]);
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -169,7 +174,7 @@ export default function Navigation() {
           ))}
           
           {/* Show authentication-based navigation items */}
-          {user ? (
+          {loading ? null : user ? (
             <>
               <Link
                 href="/portal"
@@ -246,7 +251,7 @@ export default function Navigation() {
                   ))}
                   
                   {/* Show authentication-based navigation items */}
-                  {user ? (
+                  {loading ? null : user ? (
                     <>
                       <Link
                         href="/portal"

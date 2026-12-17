@@ -48,30 +48,32 @@ const AdminAuth = ({ children }: AdminAuthProps) => {
   };
 
   useEffect(() => {
-    // Check if user is already signed in
-    const getUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user && user.email) {
-        await checkTeacherStatus(user.email);
-      }
-      setUser(user);
-      setLoading(false);
-    };
-
-    getUser();
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user?.email) {
-        await checkTeacherStatus(session.user.email);
+    // Read the saved session from storage (no network) so a signed-in teacher
+    // goes straight into the admin panel.
+    let active = true;
+    const apply = async (nextUser: User | null) => {
+      if (nextUser?.email) {
+        await checkTeacherStatus(nextUser.email);
       } else {
         setIsTeacher(false);
       }
-      setUser(session?.user ?? null);
+      if (!active) return;
+      setUser(nextUser);
       setLoading(false);
+    };
+
+    supabase.auth.getSession().then(({ data: { session } }) => apply(session?.user ?? null));
+
+    // Keep this callback synchronous: awaiting a Supabase query inside
+    // onAuthStateChange can stall the auth client, so defer the lookup.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setTimeout(() => apply(session?.user ?? null), 0);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleSignIn = async (e: React.FormEvent) => {
