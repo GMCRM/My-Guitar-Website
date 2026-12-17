@@ -1,6 +1,7 @@
 'use client';
 
 import { apiFetch } from '@/lib/apiFetch';
+import MaterialUploader from '@/components/admin/MaterialUploader';
 import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -135,7 +136,6 @@ const AdminDashboardContent = () => {
   const [classTotalMilestone, setClassTotalMilestone] = useState<number>(500);
   const [milestoneInput, setMilestoneInput] = useState<string>('500');
   const [updatingMilestone, setUpdatingMilestone] = useState(false);
-  const [uploadingFile, setUploadingFile] = useState(false);
   const [newAssignment, setNewAssignment] = useState({
     day: 'monday',
     title: '',
@@ -1170,75 +1170,6 @@ const AdminDashboardContent = () => {
     } catch (error) {
       console.error('Error loading student videos:', error);
       setStudentVideos([]);
-    }
-  };
-
-  const handleFileUpload = async (file: File) => {
-    if (!selectedStudent) {
-      alert('Please select a student first');
-      return;
-    }
-
-    setUploadingFile(true);
-    
-    try {
-      console.log('Starting file upload for:', file.name, 'Type:', file.type, 'Size:', file.size);
-      console.log('Selected student ID:', selectedStudent);
-      
-      // Check authentication status and refresh if needed
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      console.log('Current user:', user?.email, 'Auth error:', authError);
-      
-      if (!user?.email) {
-        throw new Error('Authentication issue: Please refresh the page and log in again.');
-      }
-      
-      console.log('Using admin API route for upload...');
-      
-      // Create form data for API route
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('studentId', selectedStudent);
-      formData.append('userEmail', user.email);
-
-      // Upload via API route (uses service role, bypasses RLS issues)
-      const response = await apiFetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        console.error('API upload failed:', result);
-        throw new Error(result.error || 'Upload failed');
-      }
-
-      console.log('API upload successful:', result);
-      console.log('File uploaded to path:', result.data.path);
-      // Reload materials
-      loadStudentMaterials(selectedStudent);
-      alert(`File "${file.name}" uploaded successfully via admin API!`);
-    } catch (error: any) {
-      console.error('Error uploading file:', error);
-      let errorMessage = 'Error uploading file';
-      
-      if (error.message?.includes('bucket') || error.message?.includes('storage')) {
-        errorMessage = 'Storage bucket issue. Try running the public_storage_setup.sql script.';
-      } else if (error.message?.includes('policy') || error.message?.includes('permission')) {
-        errorMessage = 'Permission denied. Try running the diagnose_admin_permissions.sql script to check your admin setup.';
-      } else if (error.message?.includes('student_materials')) {
-        errorMessage = 'Database table missing. Please run the create_materials_table.sql script.';
-      } else if (error.message?.includes('Bad Request')) {
-        errorMessage = 'Storage upload failed. Try the public bucket approach with public_storage_setup.sql.';
-      } else if (error.message) {
-        errorMessage = `Error: ${error.message}`;
-      }
-      
-      alert(errorMessage);
-      console.log('Full error object:', error);
-    } finally {
-      setUploadingFile(false);
     }
   };
 
@@ -3212,22 +3143,7 @@ const AdminDashboardContent = () => {
 
                       {/* File Upload */}
                       <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Upload Files (PDFs, Images)
-                        </label>
-                        <input
-                          type="file"
-                          accept=".pdf,.jpg,.jpeg,.png,.gif"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleFileUpload(file);
-                          }}
-                          disabled={uploadingFile}
-                          className="w-full admin-input"
-                        />
-                        {uploadingFile && (
-                          <p className="text-sm text-gray-600 mt-1">Uploading...</p>
-                        )}
+                        <MaterialUploader studentId={selectedStudent} onUploaded={() => loadStudentMaterials(selectedStudent)} />
                       </div>
 
                       {/* Materials List */}

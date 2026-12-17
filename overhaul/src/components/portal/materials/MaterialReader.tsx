@@ -38,7 +38,7 @@ const MAX_ZOOM = 4;
 const DOUBLE_TAP_ZOOM = 2.5;
 const PAD_X = 8;
 const PAD_TOP = 64;
-const PAD_BOTTOM = 96;
+const PAD_BOTTOM = 128;
 /** Auto-scroll speeds in pixels per second; 0 is off. */
 const SCROLL_SPEEDS = [0, 12, 22, 35, 55];
 
@@ -58,6 +58,7 @@ export default function MaterialReader({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const topBar = useRef<HTMLDivElement>(null);
 
   const [source, setSource] = useState<Source>({ status: 'loading' });
   const [viewWidth, setViewWidth] = useState(0);
@@ -191,6 +192,9 @@ export default function MaterialReader({
     return pages.length ? pages.map((p) => p.offsetTop) : [0];
   };
 
+  // Turned pages sit just below the top bar.
+  const turnOffset = () => (topBar.current?.offsetHeight ?? PAD_TOP) + 4;
+
   const scrollToY = (top: number) => {
     scroller.current?.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
@@ -204,10 +208,12 @@ export default function MaterialReader({
       if (hasNext) onIndexChange(index + 1);
       return;
     }
-    // Page tops are measured from the top of the scroller, padding included.
-    const nextTop = pageTops().find((top) => top - 8 > current + 8);
+    // A page is "turned to" when its top sits just under the top bar.
+    const nextTop = pageTops()
+      .map((top) => top - turnOffset())
+      .find((top) => top > current + 4);
     const screenful = current + element.clientHeight * 0.85;
-    scrollToY(nextTop !== undefined ? Math.min(nextTop - 8, screenful) : screenful);
+    scrollToY(nextTop !== undefined ? Math.min(nextTop, screenful) : screenful);
   };
 
   const previousPage = () => {
@@ -218,8 +224,10 @@ export default function MaterialReader({
       if (hasPrevious) onIndexChange(index - 1);
       return;
     }
-    const tops = pageTops().filter((top) => top - 8 < current - 16);
-    const previousTop = tops.length ? tops[tops.length - 1] - 8 : 0;
+    const tops = pageTops()
+      .map((top) => top - turnOffset())
+      .filter((top) => top < current - 4);
+    const previousTop = tops.length ? tops[tops.length - 1] : 0;
     const screenful = current - element.clientHeight * 0.85;
     scrollToY(Math.max(previousTop, screenful, 0));
   };
@@ -479,7 +487,8 @@ export default function MaterialReader({
 
       {/* Top bar */}
       <div
-        className={`absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-black/0 px-2 pb-6 pt-[max(0.5rem,env(safe-area-inset-top))] transition-opacity duration-200 ${chromeClass}`}
+        ref={topBar}
+        className={`absolute inset-x-0 top-0 flex items-center gap-2 bg-[#1c1b18] px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-[0_1px_0_rgba(255,255,255,0.08)] transition-opacity duration-200 ${chromeClass}`}
       >
         <button ref={closeButton} type="button" onClick={close} className={barButton} aria-label="Close">
           <XMarkIcon className="h-6 w-6" />
@@ -499,7 +508,7 @@ export default function MaterialReader({
 
       {/* Bottom bar */}
       <div
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-black/0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-6 transition-opacity duration-200 ${chromeClass}`}
+        className={`absolute inset-x-0 bottom-0 bg-[#1c1b18] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-1px_0_rgba(255,255,255,0.08)] transition-opacity duration-200 ${chromeClass}`}
       >
         <div className="mx-auto flex max-w-xl items-center justify-between gap-1">
           <button
