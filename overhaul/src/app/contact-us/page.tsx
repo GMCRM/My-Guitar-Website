@@ -239,7 +239,7 @@ export default function ContactUs() {
           </div>
         </div>
       </main>
-      <Footer backgroundColor="bg-amber-800" />
+      <Footer />
     </React.Fragment>
   );
 }

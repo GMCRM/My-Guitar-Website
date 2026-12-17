@@ -213,3 +213,9 @@ textarea:focus-visible {
 /* Hides a horizontal scrollbar while keeping the row scrollable by touch. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Song list: bars that move while a song plays */
+@keyframes playing {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}

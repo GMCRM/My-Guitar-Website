@@ -79,6 +79,18 @@ export default function Navigation() {
     setShowAuthModal(true);
   };
 
+  // Other parts of the site can open sign-in, e.g. the home page's student link:
+  // window.dispatchEvent(new CustomEvent('chiefs:sign-in', { detail: { next: '/portal' } }))
+  const afterSignIn = useRef<string | null>(null);
+  useEffect(() => {
+    const open = (event: Event) => {
+      afterSignIn.current = (event as CustomEvent<{ next?: string }>).detail?.next ?? null;
+      setShowAuthModal(true);
+    };
+    window.addEventListener('chiefs:sign-in', open);
+    return () => window.removeEventListener('chiefs:sign-in', open);
+  }, []);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSigningIn(true);
@@ -96,6 +108,10 @@ export default function Navigation() {
         setShowAuthModal(false);
         setEmail('');
         setPassword('');
+        if (afterSignIn.current) {
+          router.push(afterSignIn.current);
+          afterSignIn.current = null;
+        }
       }
     } catch (err) {
       setAuthError('An unexpected error occurred');
@@ -112,8 +128,8 @@ export default function Navigation() {
   };
 
   return (
-    <header className="shadow-soft sticky top-0 z-50" style={{backgroundColor: '#BC6A1B', borderBottom: '2px solid #602718'}}>
-      <nav className="mx-auto flex max-w-7xl items-center justify-between p-6 lg:px-8" aria-label="Global">
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#1f1612]">
+      <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8" aria-label="Global">
         <div className="flex lg:flex-1">
           <Link href="/" className="-m-1.5 p-1.5 flex items-center space-x-3">
             <div className="h-12 w-12 flex items-center justify-center">
@@ -194,7 +210,7 @@ export default function Navigation() {
       {mobileMenuOpen && (
         <div className="lg:hidden">
           <div className="fixed inset-0 z-50" />
-          <div className="fixed inset-y-0 right-0 z-50 w-full overflow-y-auto px-6 py-6 sm:max-w-sm sm:ring-1 sm:ring-gray-900/10" style={{backgroundColor: '#BC6A1B'}}>
+          <div className="fixed inset-y-0 right-0 z-50 w-full overflow-y-auto px-6 py-6 sm:max-w-sm sm:ring-1 sm:ring-gray-900/10" style={{backgroundColor: '#1f1612'}}>
             <div className="flex items-center justify-between">
               <Link href="/" className="-m-1.5 p-1.5 flex items-center space-x-2">
                 <div className="h-8 w-8 flex items-center justify-center">
@@ -283,9 +299,9 @@ export default function Navigation() {
       {showAuthModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-            <div className="fixed inset-0 bg-opacity-75 transition-opacity" style={{backgroundColor: '#87AA6A'}} onClick={() => setShowAuthModal(false)}></div>
+            <div className="fixed inset-0 bg-black/60 transition-opacity" onClick={() => setShowAuthModal(false)}></div>
             
-            <div className="relative transform overflow-hidden rounded-lg px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-sm sm:p-6" style={{backgroundColor: '#535925'}}>
+            <div className="relative transform overflow-hidden rounded-lg px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-sm sm:p-6" style={{backgroundColor: '#2f3a1f'}}>
               <form onSubmit={handleAuthSubmit}>
                 <div>
                   <h3 className="text-base font-semibold leading-6 text-white mb-4">Sign In</h3>
@@ -334,7 +350,7 @@ export default function Navigation() {
                     type="button"
                     onClick={() => setShowAuthModal(false)}
                     className="inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
-                    style={{color: '#87AA6A'}}
+                    style={{color: '#2f3a1f'}}
                   >
                     Cancel
                   </button>
@@ -342,7 +358,7 @@ export default function Navigation() {
                     type="submit"
                     disabled={isSigningIn}
                     className="inline-flex w-full justify-center rounded-md px-3 py-2 text-sm font-semibold text-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                    style={{backgroundColor: '#BC6A1B'}}
+                    style={{backgroundColor: '#8a4a12'}}
                   >
                     {isSigningIn ? 'Signing in...' : 'Sign In'}
                   </button>
