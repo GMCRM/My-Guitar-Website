@@ -33,9 +33,17 @@
   background: var(--dark-brown);
 }
 
-/* Smooth animations */
-* {
-  transition: all 0.2s ease-in-out;
+/* Motion: components set their own transitions. A global `transition: all`
+   made every style change animate and fought GSAP tweens, so it was removed. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Focus styles for accessibility */
@@ -139,3 +147,69 @@ textarea:focus-visible {
   transform: translateY(-4px);
   box-shadow: 0 12px 40px rgba(102, 115, 44, 0.25);
 }
+
+/* ---------- Student portal ----------
+   Readable on a phone held at arm's length: dark ink on paper, white on deep
+   forest. Every text pair here passes WCAG AA (4.5:1). */
+:root {
+  --portal-paper: #f6f1e7;
+  --portal-card: #fffdf8;
+  --portal-ink: #2b1d14;
+  --portal-muted: #6b5a4a;
+  --portal-line: #e4dccb;
+  --portal-forest: #535925;
+  --portal-deep: #2f3a1f;
+  --portal-leaf: #87aa6a;
+  --portal-bark: #8a4a12;
+}
+
+.portal-page { background-color: var(--portal-paper); color: var(--portal-ink); }
+.portal-ink { color: var(--portal-ink); }
+.portal-muted { color: var(--portal-muted); }
+.portal-card {
+  background-color: var(--portal-card);
+  border: 1px solid var(--portal-line);
+  box-shadow: 0 1px 2px rgba(43, 29, 20, 0.04), 0 8px 24px rgba(43, 29, 20, 0.05);
+}
+
+.portal-hero { background-color: var(--portal-deep); color: #fff; }
+.portal-hero-text { color: #f3f0e6; }
+.portal-hero-muted { color: #d9e4c8; }
+.portal-hero-tile { background-color: rgba(255, 255, 255, 0.08); }
+.portal-hero .practice-string { stroke: #d9b48a; }
+
+.portal-action {
+  background-color: #f6f1e7;
+  color: var(--portal-deep);
+  box-shadow: 0 6px 0 #c9b893;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.portal-action:hover:not(:disabled) { transform: translateY(-1px); }
+.portal-action:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 #c9b893; }
+.portal-done { background-color: var(--portal-leaf); color: #1d2412; }
+
+.portal-dot-on { background-color: var(--portal-leaf); color: #1d2412; }
+.portal-dot-off { border: 2px solid rgba(217, 228, 200, 0.45); }
+.portal-dot-future { border: 2px dashed rgba(217, 228, 200, 0.25); }
+
+.portal-day-on { background-color: var(--portal-leaf); color: #1d2412; }
+.portal-day-off { background-color: var(--portal-paper); color: var(--portal-ink); border: 1px solid var(--portal-line); }
+.portal-day-off:hover:not(:disabled) { border-color: var(--portal-forest); }
+
+.portal-icon-button { background-color: var(--portal-paper); color: var(--portal-ink); border: 1px solid var(--portal-line); }
+.portal-icon-button:hover:not(:disabled) { border-color: var(--portal-forest); }
+
+.portal-tab { color: var(--portal-muted); transition: background-color 0.15s ease, color 0.15s ease; }
+.portal-tab:hover { color: var(--portal-ink); background-color: rgba(83, 89, 37, 0.08); }
+.portal-tab[aria-selected="true"] { background-color: var(--portal-forest); color: #fff; }
+
+.portal-button {
+  background-color: var(--portal-forest);
+  color: #fff;
+  transition: background-color 0.15s ease;
+}
+.portal-button:hover:not(:disabled) { background-color: var(--portal-deep); }
+
+/* Hides a horizontal scrollbar while keeping the row scrollable by touch. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

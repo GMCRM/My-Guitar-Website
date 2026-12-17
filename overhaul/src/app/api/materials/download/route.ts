@@ -46,6 +46,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // mode=url: return a short-lived link straight to storage instead of the
+    // bytes. Vercel caps function responses at about 4.5 MB, so large PDFs and
+    // photos must not pass through this route. download=1 makes it a download.
+    if (searchParams.get('mode') === 'url') {
+      const asDownload = searchParams.get('download') === '1';
+      const { data: signed, error: signError } = await supabaseAdmin.storage
+        .from('student-materials')
+        .createSignedUrl(filePath, 60 * 60, asDownload ? { download: material.file_name } : undefined);
+
+      if (signError || !signed?.signedUrl) {
+        console.error('Storage sign error:', signError);
+        return NextResponse.json({ error: 'Failed to open file' }, { status: 500 });
+      }
+
+      return NextResponse.json({ url: signed.signedUrl, fileType: material.file_type, fileName: material.file_name });
+    }
+
     // Download the file from storage using service role
     const { data: fileData, error: downloadError } = await supabaseAdmin.storage
       .from('student-materials')

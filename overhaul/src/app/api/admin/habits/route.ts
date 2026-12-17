@@ -31,18 +31,40 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (!year || !month) {
-      return NextResponse.json(
-        { error: 'Missing year or month' },
-        { status: 400 }
-      );
-    }
-
     const hasAccess = await canAccessStudent(actor, studentId);
     if (!hasAccess) {
       return NextResponse.json(
         { error: 'Unauthorized - You can only view habits for assigned students' },
         { status: 403 }
+      );
+    }
+
+    // all=1 returns about two years of history, for streaks and the weekly view.
+    if (searchParams.get('all') === '1') {
+      const since = new Date();
+      since.setDate(since.getDate() - 730);
+      const sinceKey = since.toISOString().slice(0, 10);
+      const { data: history, error: historyError } = await supabaseAdmin
+        .from('student_habits')
+        .select('date')
+        .eq('student_id', studentId)
+        .gte('date', sinceKey)
+        .order('date', { ascending: true });
+
+      if (historyError) {
+        return NextResponse.json(
+          { error: `Database error: ${historyError.message}` },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({ success: true, data: history || [] });
+    }
+
+    if (!year || !month) {
+      return NextResponse.json(
+        { error: 'Missing year or month' },
+        { status: 400 }
       );
     }
 
@@ -111,6 +133,8 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { studentId, date } = body;
+    // completed: true/false sets the day explicitly; leaving it out toggles (older clients).
+    const requested: boolean | undefined = typeof body.completed === 'boolean' ? body.completed : undefined;
 
     if (!studentId || !date) {
       return NextResponse.json(
@@ -143,6 +167,11 @@ export async function POST(request: NextRequest) {
         { error: `Database error: ${checkError.message}` },
         { status: 500 }
       );
+    }
+
+    const wantCompleted = requested ?? !existing;
+    if (wantCompleted === Boolean(existing)) {
+      return NextResponse.json({ success: true, completed: wantCompleted });
     }
 
     if (existing) {

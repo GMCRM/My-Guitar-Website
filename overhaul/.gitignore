@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# PDF.js browser files, copied from node_modules by scripts/copy-pdfjs.mjs
+/public/pdfjs/

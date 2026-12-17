@@ -11,10 +11,12 @@ interface LeaderboardEntry {
 }
 
 interface GuitarLeaderboardProps {
+  /** Change this to fetch the leaderboard again, e.g. after a practice is logged. */
+  refreshKey?: number;
   studentId: string;
 }
 
-export default function GuitarLeaderboard({ studentId }: GuitarLeaderboardProps) {
+export default function GuitarLeaderboard({ studentId, refreshKey = 0 }: GuitarLeaderboardProps) {
   const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,8 @@ export default function GuitarLeaderboard({ studentId }: GuitarLeaderboardProps)
   // Fetch leaderboard data
   useEffect(() => {
     async function fetchLeaderboard() {
-      setLoading(true);
+      // Keep showing the current table while it refreshes after a log.
+      setLoading((wasLoading) => wasLoading || leaderboardData.length === 0);
       setError(null);
 
       try {
@@ -81,7 +84,7 @@ export default function GuitarLeaderboard({ studentId }: GuitarLeaderboardProps)
     if (studentId) {
       fetchLeaderboard();
     }
-  }, [studentId, selectedMonth, selectedYear]);
+  }, [studentId, selectedMonth, selectedYear, refreshKey]);
 
   // Calculate ranks with tie handling
   const rankedData = leaderboardData.map((entry, index, array) => {
@@ -120,7 +123,7 @@ export default function GuitarLeaderboard({ studentId }: GuitarLeaderboardProps)
 
   if (loading) {
     return (
-      <div className="mt-8 p-6 bg-white rounded-xl shadow-md">
+      <div className="portal-card rounded-3xl p-5 sm:p-8">
         <div className="animate-pulse">
           <div className="h-8 bg-gray-200 rounded w-1/3 mb-4"></div>
           <div className="space-y-3">
@@ -138,10 +141,10 @@ export default function GuitarLeaderboard({ studentId }: GuitarLeaderboardProps)
   }
 
   return (
-    <div className="mt-8 p-6 bg-white rounded-xl shadow-md">
+    <div className="portal-card rounded-3xl p-5 sm:p-8">
       {/* Header with month selector */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h2 className="text-2xl font-bold text-gray-800 mb-4 sm:mb-0 flex items-center">
+        <h2 className="text-xl font-semibold portal-ink mb-4 sm:mb-0 flex items-center">
           <span className="mr-2">🏆</span>
           Guitar Practice Leaderboard
         </h2>

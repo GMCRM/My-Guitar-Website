@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 
 interface ClassTotalPracticeProps {
   studentId: string;
+  /** Change this to fetch the total again, e.g. after a practice is logged. */
+  refreshKey?: number;
 }
 
-export default function ClassTotalPractice({ studentId }: ClassTotalPracticeProps) {
+export default function ClassTotalPractice({ studentId, refreshKey = 0 }: ClassTotalPracticeProps) {
   const [totalPractices, setTotalPractices] = useState<number>(0);
   const [milestone, setMilestone] = useState<number>(500);
   const [loading, setLoading] = useState(true);
@@ -15,7 +17,7 @@ export default function ClassTotalPractice({ studentId }: ClassTotalPracticeProp
 
   useEffect(() => {
     async function fetchClassTotal() {
-      setLoading(true);
+      // Only the first load shows a placeholder; refreshes update in place.
       setError(null);
 
       try {
@@ -44,14 +46,14 @@ export default function ClassTotalPractice({ studentId }: ClassTotalPracticeProp
     if (studentId) {
       fetchClassTotal();
     }
-  }, [studentId]);
+  }, [studentId, refreshKey]);
 
   if (loading) {
     return (
-      <div className="mt-8 p-6 bg-white rounded-xl shadow-md">
+      <div className="portal-card rounded-3xl p-5 sm:p-8" aria-busy="true">
         <div className="animate-pulse">
-          <div className="h-8 bg-gray-200 rounded w-1/2 mb-4"></div>
-          <div className="h-4 bg-gray-200 rounded"></div>
+          <div className="mb-4 h-6 w-1/2 rounded bg-[var(--portal-line)]"></div>
+          <div className="h-3 rounded bg-[var(--portal-line)]"></div>
         </div>
       </div>
     );
@@ -63,39 +65,41 @@ export default function ClassTotalPractice({ studentId }: ClassTotalPracticeProp
 
   const percent = milestone > 0 ? Math.min(100, Math.round((totalPractices / milestone) * 100)) : 0;
   const reachedGoal = totalPractices >= milestone;
+  const remaining = Math.max(0, milestone - totalPractices);
 
   return (
-    <div className="mt-8 p-6 bg-white rounded-xl shadow-md">
-      <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-        <span className="mr-2">🎸</span>
-        Class Practice Total
+    <section className="portal-card rounded-3xl p-5 sm:p-8" aria-labelledby="class-goal-heading">
+      <h2 id="class-goal-heading" className="text-xl font-semibold portal-ink">
+        Class goal
       </h2>
+      <p className="mt-1 text-sm portal-muted">Every day anyone in the class logs counts toward it.</p>
 
-      <p className="text-sm text-gray-600 mb-4">
-        Every practice logged by the class, all-time.
-      </p>
-
-      <div className="flex items-baseline justify-between mb-2">
-        <span className="text-3xl font-bold text-green-600">
+      <div className="mt-5 flex items-baseline justify-between gap-4">
+        <p className="text-3xl font-bold portal-ink">
           {totalPractices.toLocaleString()}
-        </span>
-        <span className="text-sm text-gray-500">
-          goal: {milestone.toLocaleString()}
-        </span>
+          <span className="ml-2 text-base font-medium portal-muted">of {milestone.toLocaleString()} days</span>
+        </p>
       </div>
 
-      <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+      <div
+        className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[var(--portal-line)]"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={milestone}
+        aria-valuenow={totalPractices}
+        aria-label="Class practice goal"
+      >
         <div
-          className="h-3 rounded-full bg-green-500 transition-all"
+          className="h-3 rounded-full bg-[var(--portal-forest)] transition-[width] duration-700 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>
 
-      <p className="text-sm text-gray-600 text-center mt-4">
+      <p className="mt-4 text-base portal-ink">
         {reachedGoal
-          ? '🎉 Goal reached! Keep practicing while a new goal is set.'
-          : `${percent}% of the way to ${milestone.toLocaleString()} practices!`}
+          ? 'Goal reached. Keep logging while a new goal is set.'
+          : `${remaining.toLocaleString()} more ${remaining === 1 ? 'day' : 'days'} to reach the goal together.`}
       </p>
-    </div>
+    </section>
   );
 }
