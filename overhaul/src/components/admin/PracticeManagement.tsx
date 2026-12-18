@@ -13,6 +13,8 @@ import {
   ArrowUpTrayIcon,
 } from '@heroicons/react/24/outline';
 import type { BackingTrack, StrummingPattern, MusicalKey } from '@/lib/types/practice';
+import { extractYouTubeId } from '@/lib/youtubeId';
+import { backingTrackYouTubeId } from '@/lib/backingTrack';
 
 const ADMIN_EMAIL = 'grantmatai@gmail.com';
 
@@ -31,6 +33,10 @@ export default function PracticeManagement() {
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [uploadedAudioUrl, setUploadedAudioUrl] = useState('');
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const [trackSource, setTrackSource] = useState<'file' | 'youtube'>('file');
+  const [trackYouTubeUrl, setTrackYouTubeUrl] = useState('');
+  const [savingTrack, setSavingTrack] = useState(false);
+  const newTrackYouTubeId = trackYouTubeUrl.trim() ? extractYouTubeId(trackYouTubeUrl.trim()) : null;
 
   const [showCreatePattern, setShowCreatePattern] = useState(false);
   const [newPatternName, setNewPatternName] = useState('');
@@ -98,20 +104,34 @@ export default function PracticeManagement() {
   };
 
   // ---- CRUD: Tracks ----
+  const resetTrackForm = () => {
+    setShowCreateTrack(false);
+    setNewTrackName('');
+    setUploadedAudioUrl('');
+    setTrackYouTubeUrl('');
+    setTrackSource('file');
+  };
+
   const createTrack = async () => {
-    if (!newTrackName || !uploadedAudioUrl) {
-      alert('Please provide a name and upload an audio file');
+    const fromYouTube = trackSource === 'youtube';
+    if (fromYouTube ? !newTrackYouTubeId : !newTrackName || !uploadedAudioUrl) {
+      alert(fromYouTube ? 'Please paste a YouTube link' : 'Please provide a name and upload an audio file');
       return;
     }
+    setSavingTrack(true);
     const res = await apiFetch('/api/admin/practice/tracks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newTrackName, audio_url: uploadedAudioUrl, userEmail: ADMIN_EMAIL }),
+      body: JSON.stringify(
+        fromYouTube
+          ? { name: newTrackName, youtube_url: trackYouTubeUrl.trim(), userEmail: ADMIN_EMAIL }
+          : { name: newTrackName, audio_url: uploadedAudioUrl, userEmail: ADMIN_EMAIL }
+      ),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => ({ error: 'Could not save the track' }));
+    setSavingTrack(false);
     if (json.success) {
-      setNewTrackName('');
-      setUploadedAudioUrl('');
+      resetTrackForm();
       setShowCreateTrack(false);
       if (audioInputRef.current) audioInputRef.current.value = '';
       loadTracks();
@@ -326,8 +346,27 @@ export default function PracticeManagement() {
             <div className="admin-card mb-6">
               <h3 className="text-sm font-semibold text-gray-700 mb-3">New Backing Track</h3>
               <div className="space-y-3">
+                <div role="radiogroup" aria-label="Where the track comes from" className="flex flex-wrap gap-2">
+                  {([
+                    ['file', 'Upload an audio file'],
+                    ['youtube', 'Use a YouTube video'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={trackSource === value}
+                      onClick={() => setTrackSource(value)}
+                      className={`admin-btn admin-btn-sm ${trackSource === value ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Track Name *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Track Name {trackSource === 'youtube' ? <span className="font-normal text-gray-500">(optional: uses the video&apos;s title)</span> : '*'}
+                  </label>
                   <input
                     type="text"
                     value={newTrackName}
@@ -336,6 +375,32 @@ export default function PracticeManagement() {
                     className="w-full admin-input"
                   />
                 </div>
+                {trackSource === 'youtube' ? (
+                  <div>
+                    <label htmlFor="track-youtube-url" className="block text-sm font-medium text-gray-700 mb-1">YouTube link *</label>
+                    <div className="flex items-center gap-3">
+                      <input
+                        id="track-youtube-url"
+                        type="text"
+                        inputMode="url"
+                        value={trackYouTubeUrl}
+                        onChange={(e) => setTrackYouTubeUrl(e.target.value)}
+                        placeholder="https://youtu.be/…"
+                        className="w-full admin-input"
+                      />
+                      {newTrackYouTubeId && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`https://img.youtube.com/vi/${newTrackYouTubeId}/mqdefault.jpg`} alt="" className="h-12 w-20 shrink-0 rounded object-cover" />
+                      )}
+                    </div>
+                    {trackYouTubeUrl.trim() && !newTrackYouTubeId && (
+                      <p className="mt-1 text-sm text-red-700">That doesn&apos;t look like a YouTube link.</p>
+                    )}
+                    <p className="mt-1 text-xs text-gray-500">
+                      Students hear it through YouTube&apos;s player, shown small on the play-along screen, and it loops. Works with any video that allows embedding.
+                    </p>
+                  </div>
+                ) : (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Audio File *</label>
                   <input
@@ -357,11 +422,16 @@ export default function PracticeManagement() {
                     </div>
                   )}
                 </div>
+                )}
                 <div className="flex space-x-2">
-                  <button onClick={createTrack} disabled={!newTrackName || !uploadedAudioUrl} className="admin-btn admin-btn-primary">
-                    <CheckIcon className="h-4 w-4 mr-1" /> Save
+                  <button
+                    onClick={createTrack}
+                    disabled={savingTrack || (trackSource === 'youtube' ? !newTrackYouTubeId : !newTrackName || !uploadedAudioUrl)}
+                    className="admin-btn admin-btn-primary"
+                  >
+                    <CheckIcon className="h-4 w-4 mr-1" /> {savingTrack ? 'Saving…' : 'Save'}
                   </button>
-                  <button onClick={() => { setShowCreateTrack(false); setNewTrackName(''); setUploadedAudioUrl(''); }} className="admin-btn admin-btn-secondary">
+                  <button onClick={resetTrackForm} className="admin-btn admin-btn-secondary">
                     Cancel
                   </button>
                 </div>
@@ -399,7 +469,23 @@ export default function PracticeManagement() {
                         <SpeakerWaveIcon className="h-5 w-5 text-gray-500 mr-3 flex-shrink-0" />
                         <div className="min-w-0">
                           <p className="font-medium text-gray-800 truncate">{track.name}</p>
-                          <audio src={track.audio_url} controls className="mt-1 h-8 w-full max-w-xs" />
+                          {(() => {
+                            const ytId = backingTrackYouTubeId(track.audio_url);
+                            return ytId ? (
+                              <a
+                                href={track.audio_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-2 text-sm text-gray-600 hover:underline"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={`https://img.youtube.com/vi/${ytId}/mqdefault.jpg`} alt="" className="h-9 w-16 rounded object-cover" />
+                                YouTube video
+                              </a>
+                            ) : (
+                              <audio src={track.audio_url} controls className="mt-1 h-8 w-full max-w-xs" />
+                            );
+                          })()}
                         </div>
                       </div>
                       <div className="flex items-center space-x-2 ml-3">

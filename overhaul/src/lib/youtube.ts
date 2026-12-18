@@ -3,6 +3,7 @@
 
 export interface YouTubePlayer {
   loadVideoById(videoId: string): void;
+  cueVideoById?(videoId: string): void;
   playVideo(): void;
   pauseVideo(): void;
   getPlayerState(): number;

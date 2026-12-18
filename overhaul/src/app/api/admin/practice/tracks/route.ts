@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveActorContext, supabaseAdmin } from '../../_utils/teacherAuth';
+import { extractYouTubeId } from '@/lib/youtubeId';
+
+async function youTubeTitle(id: string) {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+    if (res.ok) return ((await res.json()).title as string) || null;
+  } catch {
+    // Title is optional.
+  }
+  return null;
+}
 
 // GET — list all backing tracks
 export async function GET(request: NextRequest) {
@@ -28,12 +39,24 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { name, audio_url, userEmail } = body;
+    const { userEmail } = body;
+    let { name, audio_url } = body as { name?: string; audio_url?: string };
 
     const actor = await resolveActorContext(userEmail);
     if (!actor || !actor.isSuperAdmin) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
+
+    // A backing track is an uploaded audio file or a YouTube video (played through YouTube's player).
+    const youtubeId = body.youtube_url ? extractYouTubeId(String(body.youtube_url)) : null;
+    if (body.youtube_url && !youtubeId) {
+      return NextResponse.json({ error: 'That is not a YouTube link' }, { status: 400 });
+    }
+    if (youtubeId) {
+      audio_url = `https://www.youtube.com/watch?v=${youtubeId}`;
+      if (!name?.trim()) name = (await youTubeTitle(youtubeId)) || `YouTube ${youtubeId}`;
+    }
+    name = name?.trim();
 
     if (!name || !audio_url) {
       return NextResponse.json({ error: 'Name and audio_url are required' }, { status: 400 });

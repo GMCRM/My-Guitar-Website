@@ -9,6 +9,8 @@ import {
   StopIcon,
 } from '@heroicons/react/24/outline';
 import type { BackingTrack, StrummingPattern, MusicalKey } from '@/lib/types/practice';
+import { backingTrackYouTubeId } from '@/lib/backingTrack';
+import { loadYouTubeApi, type YouTubePlayer } from '@/lib/youtube';
 
 interface Props {
   userId: string;
@@ -26,6 +28,85 @@ export default function GuitarPractice({ userId }: Props) {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  // YouTube backing tracks play through YouTube's own player, shown small.
+  const ytId = selectedTrack ? backingTrackYouTubeId(selectedTrack.audio_url) : null;
+  const ytHost = useRef<HTMLDivElement>(null);
+  const ytPlayer = useRef<YouTubePlayer | null>(null);
+  const ytReady = useRef(false);
+  const ytLoaded = useRef<string | null>(null);
+  const playWhenReady = useRef(false);
+  const [ytError, setYtError] = useState('');
+
+  useEffect(() => {
+    if (!ytId) {
+      // Back to an audio file: remove the YouTube player.
+      ytPlayer.current?.destroy();
+      ytPlayer.current = null;
+      ytReady.current = false;
+      ytLoaded.current = null;
+      if (ytHost.current) ytHost.current.innerHTML = '';
+      return;
+    }
+    setYtError('');
+    if (ytPlayer.current) {
+      if (ytLoaded.current !== ytId && ytReady.current) {
+        ytLoaded.current = ytId;
+        ytPlayer.current.cueVideoById?.(ytId);
+      }
+      return;
+    }
+    if (!ytHost.current) return;
+    const mount = document.createElement('div');
+    ytHost.current.innerHTML = '';
+    ytHost.current.appendChild(mount);
+    let cancelled = false;
+    loadYouTubeApi()
+      .then((YT) => {
+        if (cancelled) return;
+        ytLoaded.current = ytId;
+        ytPlayer.current = new YT.Player(mount, {
+          videoId: ytId,
+          host: 'https://www.youtube-nocookie.com',
+          width: '100%',
+          height: '100%',
+          playerVars: { autoplay: 0, rel: 0, playsinline: 1, modestbranding: 1 },
+          events: {
+            onReady: (e) => {
+              ytReady.current = true;
+              if (playWhenReady.current) e.target.playVideo();
+            },
+            onStateChange: (e) => {
+              if (e.data === YT.PlayerState.PLAYING) setIsPlaying(true);
+              else if (e.data === YT.PlayerState.PAUSED) setIsPlaying(false);
+              else if (e.data === YT.PlayerState.ENDED) {
+                // Backing tracks loop.
+                e.target.seekTo(0, true);
+                e.target.playVideo();
+              }
+            },
+            onError: () => {
+              setIsPlaying(false);
+              setYtError("This YouTube video can't be played here. Ask your teacher for another track.");
+            },
+          },
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setYtError("YouTube didn't load. Check your connection and try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ytId]);
+
+  useEffect(
+    () => () => {
+      ytPlayer.current?.destroy();
+      ytPlayer.current = null;
+    },
+    []
+  );
 
   useEffect(() => {
     loadPracticeData();
@@ -51,26 +132,45 @@ export default function GuitarPractice({ userId }: Props) {
   const handleSelectTrack = (track: BackingTrack) => {
     setSelectedTrack(track);
     setIsPlaying(false);
+    playWhenReady.current = false;
+    ytPlayer.current?.pauseVideo();
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.src = track.audio_url;
-      audioRef.current.load();
+      if (backingTrackYouTubeId(track.audio_url)) {
+        audioRef.current.removeAttribute('src');
+      } else {
+        audioRef.current.src = track.audio_url;
+        audioRef.current.load();
+      }
     }
   };
 
   const handleStartPractice = () => {
-    if (audioRef.current && selectedTrack) {
+    if (!selectedTrack) return;
+    if (ytId) {
+      // Called straight from the tap, so phones allow the sound to start.
+      if (ytPlayer.current && ytReady.current) ytPlayer.current.playVideo();
+      else playWhenReady.current = true;
+      setIsPlaying(true);
+      return;
+    }
+    if (audioRef.current) {
       audioRef.current.play().catch(() => {});
       setIsPlaying(true);
     }
   };
 
   const handleStopPractice = () => {
+    playWhenReady.current = false;
+    if (ytId && ytPlayer.current) {
+      ytPlayer.current.pauseVideo();
+      ytPlayer.current.seekTo(0, true);
+    }
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setIsPlaying(false);
+      if (audioRef.current.src) audioRef.current.currentTime = 0;
     }
+    setIsPlaying(false);
   };
 
   if (loading) {
@@ -127,6 +227,15 @@ export default function GuitarPractice({ userId }: Props) {
         </p>
         {selectedPattern?.name && <p className="mt-1 text-center text-sm portal-hero-muted">{selectedPattern.name}</p>}
 
+        {/* YouTube backing track: YouTube's player, kept small. */}
+        <div className={ytId ? 'mt-5' : 'hidden'}>
+          <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl bg-black">
+            <div ref={ytHost} className="h-[200px] w-full [&>iframe]:h-full [&>iframe]:w-full" />
+          </div>
+          <p className="mt-2 text-center text-xs portal-hero-muted">Backing track from YouTube · loops until you press Stop</p>
+          {ytError && <p className="mt-2 text-center text-sm font-medium text-[#ffd8a8]">{ytError}</p>}
+        </div>
+
         <div className="mt-6">
           {isPlaying ? (
             <button
@@ -167,6 +276,7 @@ export default function GuitarPractice({ userId }: Props) {
                   className={chip(selectedTrack?.id === track.id)}
                 >
                   {track.name}
+                  {backingTrackYouTubeId(track.audio_url) && <span className="ml-1.5 text-xs font-normal opacity-75">YouTube</span>}
                 </button>
               ))}
             </div>
