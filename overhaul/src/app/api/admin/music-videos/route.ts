@@ -1,19 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, resolveActorContext } from '../_utils/teacherAuth';
-
-function extractYouTubeId(url: string): string | null {
-  const patterns = [
-    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/,
-    /^([a-zA-Z0-9_-]{11})$/
-  ];
-
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return match[1];
-  }
-
-  return null;
-}
+import { extractYouTubeId } from '@/lib/youtubeId';
+import { parsePosition, placeInQueue, queueIds, refreshPublicMusic, writeOrder } from '../_utils/musicQueue';
 
 async function fetchVideoData(videoId: string) {
   try {
@@ -93,72 +81,75 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const youtubeUrl = body?.youtubeUrl?.trim();
-
-    if (!youtubeUrl) {
+    // One link (older admin page) or several, pasted one per line.
+    const inputs: string[] = (Array.isArray(body?.youtubeUrls) ? body.youtubeUrls : [body?.youtubeUrl])
+      .map((value: unknown) => String(value ?? '').trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (inputs.length === 0) {
       return NextResponse.json({ error: 'YouTube URL is required' }, { status: 400 });
     }
+    const position = parsePosition(body?.position, 'start');
 
-    const youtubeId = extractYouTubeId(youtubeUrl);
-    if (!youtubeId) {
-      return NextResponse.json({ error: 'Invalid YouTube URL' }, { status: 400 });
-    }
+    const { data: existingRows } = await supabaseAdmin.from('music_videos').select('youtube_id');
+    const known = new Set((existingRows || []).map((row) => row.youtube_id));
 
-    const { data: existingVideo } = await supabaseAdmin
-      .from('music_videos')
-      .select('id')
-      .eq('youtube_id', youtubeId)
-      .maybeSingle();
-
-    if (existingVideo) {
-      return NextResponse.json({ error: 'This YouTube video is already in your music list' }, { status: 409 });
-    }
-
-    const { data: existingVideos, error: existingError } = await supabaseAdmin
-      .from('music_videos')
-      .select('id')
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: true });
-
-    if (existingError) {
-      console.error('Error loading existing videos before insert:', existingError);
-      return NextResponse.json({ error: 'Failed to prepare video order' }, { status: 500 });
-    }
-
-    const shiftUpdates = (existingVideos || []).map((video, index) =>
-      supabaseAdmin
+    const added: Record<string, unknown>[] = [];
+    const skipped: { input: string; reason: string }[] = [];
+    for (const input of inputs) {
+      const youtubeId = extractYouTubeId(input);
+      if (!youtubeId) {
+        skipped.push({ input, reason: 'Not a YouTube link' });
+        continue;
+      }
+      if (known.has(youtubeId)) {
+        skipped.push({ input, reason: 'Already in the queue' });
+        continue;
+      }
+      known.add(youtubeId);
+      const videoData = await fetchVideoData(youtubeId);
+      const { data, error } = await supabaseAdmin
         .from('music_videos')
-        .update({ display_order: index + 1 })
-        .eq('id', video.id)
-    );
-
-    const shiftResults = await Promise.all(shiftUpdates);
-    const shiftFailed = shiftResults.find((result) => result.error);
-    if (shiftFailed?.error) {
-      console.error('Error shifting existing video orders:', shiftFailed.error);
-      return NextResponse.json({ error: 'Failed to update existing video order' }, { status: 500 });
+        .insert({
+          youtube_id: youtubeId,
+          title: videoData.title,
+          author_name: videoData.author_name,
+          thumbnail_url: videoData.thumbnail_url,
+          display_order: 100000 + added.length,
+        })
+        .select('*')
+        .single();
+      if (error || !data) {
+        console.error('Error adding music video:', error);
+        skipped.push({ input, reason: 'Could not be saved' });
+        continue;
+      }
+      added.push(data);
     }
 
-    const videoData = await fetchVideoData(youtubeId);
-
-    const { data, error } = await supabaseAdmin
-      .from('music_videos')
-      .insert({
-        youtube_id: youtubeId,
-        title: videoData.title,
-        author_name: videoData.author_name,
-        thumbnail_url: videoData.thumbnail_url,
-        display_order: 0
-      })
-      .select('*')
-      .single();
-
-    if (error) {
-      console.error('Error adding music video:', error);
-      return NextResponse.json({ error: 'Failed to add video' }, { status: 500 });
+    if (added.length > 0) {
+      await placeInQueue('music_videos', added.map((row) => Number(row.id)), position);
+      refreshPublicMusic();
     }
 
-    return NextResponse.json({ success: true, data });
+    if (added.length === 0) {
+      const reason = skipped[0]?.reason;
+      const status = reason === 'Already in the queue' ? 409 : reason === 'Not a YouTube link' ? 400 : 500;
+      return NextResponse.json(
+        {
+          error:
+            reason === 'Already in the queue'
+              ? 'This YouTube video is already in your music list'
+              : reason === 'Not a YouTube link'
+                ? 'Invalid YouTube URL'
+                : 'Failed to add video',
+          skipped,
+        },
+        { status }
+      );
+    }
+
+    return NextResponse.json({ success: true, data: added[0], added, skipped });
   } catch (error) {
     console.error('Error in admin music videos POST:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -176,6 +167,26 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json();
+
+    // Rename one video (the title shown on the public music page).
+    if (body?.videoId !== undefined && typeof body?.title === 'string') {
+      const title = body.title.trim().slice(0, 200);
+      if (!title) return NextResponse.json({ error: 'Title is required' }, { status: 400 });
+      const { data, error } = await supabaseAdmin
+        .from('music_videos')
+        .update({ title })
+        .eq('id', Number(body.videoId))
+        .select('*')
+        .maybeSingle();
+      if (error) {
+        console.error('Error renaming music video:', error);
+        return NextResponse.json({ error: 'Failed to rename video' }, { status: 500 });
+      }
+      if (!data) return NextResponse.json({ error: 'Video not found' }, { status: 404 });
+      refreshPublicMusic();
+      return NextResponse.json({ success: true, data });
+    }
+
     const orderedVideoIds = Array.isArray(body?.orderedVideoIds) ? body.orderedVideoIds : null;
 
     if (!orderedVideoIds || orderedVideoIds.length === 0) {
@@ -190,20 +201,16 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'orderedVideoIds contains invalid ids' }, { status: 400 });
     }
 
-    const updates = normalizedIds.map((id: number, index: number) =>
-      supabaseAdmin
-        .from('music_videos')
-        .update({ display_order: index })
-        .eq('id', id)
-    );
-
-    const results = await Promise.all(updates);
-    const failed = results.find((result) => result.error);
-    if (failed?.error) {
-      console.error('Error updating music video order:', failed.error);
+    try {
+      // Any video missing from the list keeps its place after the listed ones.
+      const rest = (await queueIds('music_videos')).filter((id) => !normalizedIds.includes(id));
+      await writeOrder('music_videos', [...normalizedIds, ...rest]);
+    } catch (orderError) {
+      console.error('Error updating music video order:', orderError);
       return NextResponse.json({ error: 'Failed to reorder videos' }, { status: 500 });
     }
 
+    refreshPublicMusic();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error in admin music videos PATCH:', error);
@@ -266,6 +273,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Video deleted, but reorder failed' }, { status: 500 });
     }
 
+    refreshPublicMusic();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error in admin music videos DELETE:', error);

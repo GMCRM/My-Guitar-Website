@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, resolveActorContext } from '../_utils/teacherAuth';
+import { parsePosition, placeInQueue, queueIds, refreshPublicMusic, writeOrder } from '../_utils/musicQueue';
 
 const AUDIO_BUCKET = 'music-audio';
 const MAX_AUDIO_SIZE_BYTES = 50 * 1024 * 1024;
@@ -76,7 +77,83 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/**
+ * Songs go from the browser straight to storage with a one-time upload link,
+ * because Vercel rejects request bodies over about 4.5 MB (most MP3s).
+ * "start" issues the link; "finish" checks the file arrived and records it.
+ */
+async function directUpload(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const body = await request.json();
+  const auth = await requireAudioManager(searchParams.get('userEmail'));
+  if (auth.error) return auth.error;
+
+  if (body?.action === 'start') {
+    const fileName = String(body.fileName || '');
+    const fileType = String(body.fileType || '');
+    const fileSize = Number(body.fileSize || 0);
+    if (fileSize > MAX_AUDIO_SIZE_BYTES) {
+      return NextResponse.json({ error: 'Audio files must be 50 MB or less' }, { status: 400 });
+    }
+    if (!ALLOWED_AUDIO_MIME_TYPES.has(fileType) && !/\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(fileName)) {
+      return NextResponse.json({ error: 'Use an MP3, M4A, WAV, AAC, OGG or WebM file' }, { status: 400 });
+    }
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${sanitizeFileName(fileName || 'track.mp3').slice(-80)}`;
+    const { data, error } = await supabaseAdmin.storage.from(AUDIO_BUCKET).createSignedUploadUrl(path);
+    if (error || !data) {
+      console.error('Audio direct upload: sign error', error);
+      return NextResponse.json({ error: 'Could not start the upload' }, { status: 500 });
+    }
+    return NextResponse.json({ success: true, path: data.path, token: data.token });
+  }
+
+  if (body?.action === 'finish') {
+    const path = String(body.path || '');
+    if (!/^\d+-[a-z0-9]+-[a-zA-Z0-9._-]+$/.test(path)) {
+      return NextResponse.json({ error: 'Invalid file path' }, { status: 400 });
+    }
+    const { data: listed, error: listError } = await supabaseAdmin.storage.from(AUDIO_BUCKET).list('', { search: path, limit: 1 });
+    const stored = listed?.find((item) => item.name === path);
+    if (listError || !stored) {
+      return NextResponse.json({ error: 'The upload did not finish. Please try again.' }, { status: 400 });
+    }
+    const metadata = (stored.metadata || {}) as { size?: number; mimetype?: string };
+    const title = String(body.title || '').trim().slice(0, 200) || getTitleFromFileName(path.replace(/^\d+-[a-z0-9]+-/, '')) || 'Untitled';
+    const { data: publicUrlData } = supabaseAdmin.storage.from(AUDIO_BUCKET).getPublicUrl(path);
+    const { data, error } = await supabaseAdmin
+      .from('music_audio_tracks')
+      .insert({
+        title,
+        file_path: path,
+        public_url: publicUrlData.publicUrl,
+        file_size: metadata.size ?? (Number(body.fileSize) || null),
+        mime_type: metadata.mimetype || String(body.fileType || '') || 'audio/mpeg',
+        display_order: 100000,
+      })
+      .select('*')
+      .single();
+    if (error || !data) {
+      console.error('Audio direct upload: database error', error);
+      await supabaseAdmin.storage.from(AUDIO_BUCKET).remove([path]);
+      return NextResponse.json({ error: 'Failed to save audio track' }, { status: 500 });
+    }
+    await placeInQueue('music_audio_tracks', [Number(data.id)], parsePosition(body.position, 'end'));
+    refreshPublicMusic();
+    return NextResponse.json({ success: true, data });
+  }
+
+  return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+}
+
 export async function POST(request: NextRequest) {
+  if ((request.headers.get('content-type') || '').includes('application/json')) {
+    try {
+      return await directUpload(request);
+    } catch (error) {
+      console.error('Audio direct upload: unexpected error', error);
+      return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    }
+  }
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -164,6 +241,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save audio track' }, { status: 500 });
     }
 
+    refreshPublicMusic();
     return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error('Error in admin music audio POST:', error);
@@ -203,6 +281,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Track not found' }, { status: 404 });
       }
 
+      refreshPublicMusic();
       return NextResponse.json({ success: true, data });
     }
 
@@ -218,20 +297,15 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'orderedAudioIds contains invalid ids' }, { status: 400 });
     }
 
-    const updates = normalizedIds.map((id: number, index: number) =>
-      supabaseAdmin
-        .from('music_audio_tracks')
-        .update({ display_order: index })
-        .eq('id', id)
-    );
-
-    const results = await Promise.all(updates);
-    const failed = results.find((result) => result.error);
-    if (failed?.error) {
-      console.error('Error updating music audio order:', failed.error);
+    try {
+      const rest = (await queueIds('music_audio_tracks')).filter((id) => !normalizedIds.includes(id));
+      await writeOrder('music_audio_tracks', [...normalizedIds, ...rest]);
+    } catch (orderError) {
+      console.error('Error updating music audio order:', orderError);
       return NextResponse.json({ error: 'Failed to reorder audio tracks' }, { status: 500 });
     }
 
+    refreshPublicMusic();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error in admin music audio PATCH:', error);
@@ -316,6 +390,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Track deleted, but reorder failed' }, { status: 500 });
     }
 
+    refreshPublicMusic();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error in admin music audio DELETE:', error);
