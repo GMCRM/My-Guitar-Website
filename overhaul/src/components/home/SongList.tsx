@@ -1,17 +1,21 @@
 'use client';
 
-import { useRef } from 'react';
-import { PauseIcon, PlayIcon } from '@heroicons/react/24/solid';
+import { useRef, useState } from 'react';
+import { ChevronDownIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/solid';
 import { gsap, useGSAP, prefersReducedMotion } from '@/lib/motion';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useSongPlayer } from './SongPlayer';
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Original songs, browsable by name, each playable in place. */
+/** How many songs show before "Show all". */
+const COLLAPSED = 6;
+
+/** Original songs, browsable by name, each playable in place. Compact so the videos aren't far below. */
 export default function SongList() {
   const scope = useRef<HTMLElement>(null);
   const { songs, current, playing, toggle } = useSongPlayer();
+  const [expanded, setExpanded] = useState(false);
 
   useGSAP(
     () => {
@@ -26,43 +30,60 @@ export default function SongList() {
   );
 
   if (songs.length === 0) return null;
+  const currentIndex = current ? songs.findIndex((s) => s.id === current.id) : -1;
+  // Keep the song that's playing visible even when the list is collapsed.
+  const limit = expanded ? songs.length : Math.max(COLLAPSED, currentIndex + 1);
+  const shown = songs.slice(0, limit);
+  const hidden = songs.length - shown.length;
 
   return (
-    <section ref={scope} id="songs" className="bg-[#f6f1e7] px-5 py-20 text-[#2b1d14] sm:px-10 lg:px-16 lg:py-28">
-      <div className="mx-auto max-w-3xl">
+    <section ref={scope} id="songs" className="bg-[#f6f1e7] px-5 py-14 text-[#2b1d14] sm:px-10 lg:px-16 lg:py-20">
+      <div className="mx-auto max-w-5xl">
         <h2 className="font-serif text-4xl font-semibold sm:text-5xl">Original songs</h2>
         <p className="mt-3 max-w-xl text-lg text-[#6b5a4a]">
           I&apos;ve written 25 songs, chords and lyrics. Here {songs.length === 1 ? 'is one' : `are ${songs.length}`} of them.
         </p>
 
-        <ol className="mt-10 divide-y divide-[#e4dccb] border-y border-[#e4dccb]">
-          {songs.map((song, index) => {
+        <ol className="mt-8 border-t border-[#e4dccb] md:columns-2 md:gap-x-10">
+          {shown.map((song, index) => {
             const isCurrent = current?.id === song.id;
             const isPlaying = isCurrent && playing;
             return (
-              <li key={song.id} className="song-row">
+              <li key={song.id} className="song-row break-inside-avoid border-b border-[#e4dccb]">
                 <button
                   type="button"
                   onClick={() => toggle(song)}
-                  className={`group flex w-full items-center gap-4 py-4 text-left sm:gap-6 ${isCurrent ? 'text-[#8a4a12]' : ''}`}
+                  className={`group flex w-full items-center gap-3 py-2.5 text-left sm:gap-4 ${isCurrent ? 'text-[#8a4a12]' : ''}`}
                   aria-label={`${isPlaying ? 'Pause' : 'Play'} ${song.title}`}
                 >
                   <span className="w-6 text-right text-sm tabular-nums text-[#6b5a4a]">{index + 1}</span>
                   <span
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
                       isCurrent ? 'bg-[#8a4a12] text-white' : 'bg-[#2b1d14] text-[#f6f1e7] group-hover:bg-[#8a4a12]'
                     }`}
                     aria-hidden="true"
                   >
                     {isPlaying ? <PauseIcon className="h-5 w-5" /> : <PlayIcon className="ml-0.5 h-5 w-5" />}
                   </span>
-                  <span className="flex-1 text-lg font-semibold sm:text-xl">{song.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg">{song.title}</span>
                   {isPlaying && <PlayingBars />}
                 </button>
               </li>
             );
           })}
         </ol>
+
+        {(hidden > 0 || (expanded && songs.length > COLLAPSED)) && (
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#2b1d14]/25 px-5 text-sm font-semibold hover:border-[#2b1d14]"
+          >
+            {expanded ? 'Show fewer' : `Show all ${songs.length} songs`}
+            <ChevronDownIcon className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </section>
   );

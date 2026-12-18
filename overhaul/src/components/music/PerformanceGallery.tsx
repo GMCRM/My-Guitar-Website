@@ -16,6 +16,8 @@ export default function PerformanceGallery({ performances }: { performances: Per
   const [autoNext, setAutoNext] = useState(true);
   const [finished, setFinished] = useState(false);
   const [fallback, setFallback] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [videoIsPlaying, setVideoIsPlaying] = useState(false);
 
   const section = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -25,7 +27,8 @@ export default function PerformanceGallery({ performances }: { performances: Per
   const live = useRef({ index, autoNext, count: performances.length });
   live.current = { index, autoNext, count: performances.length };
 
-  const { pause: pauseSong, playing: songPlaying } = useSongPlayer();
+  const { pause: pauseSong, playing: songPlaying, setVideo } = useSongPlayer();
+  const playFromRef = useRef<(i: number) => void>(() => {});
   const pauseSongRef = useRef(pauseSong);
   pauseSongRef.current = pauseSong;
 
@@ -54,9 +57,14 @@ export default function PerformanceGallery({ performances }: { performances: Per
           height: '100%',
           playerVars: { autoplay: 1, rel: 0, playsinline: 1 },
           events: {
-            onReady: (e) => e.target.playVideo(),
+            onReady: (e) => {
+              setReady(true);
+              e.target.playVideo();
+            },
             onStateChange: (e) => {
               videoPlaying.current = e.data === YT.PlayerState.PLAYING;
+              // Buffering between videos counts as still playing, so the bar doesn't flicker.
+              if (e.data !== YT.PlayerState.BUFFERING) setVideoIsPlaying(e.data === YT.PlayerState.PLAYING);
               if (e.data === YT.PlayerState.PLAYING) pauseSongRef.current();
               if (e.data === YT.PlayerState.ENDED) advance();
             },
@@ -94,6 +102,34 @@ export default function PerformanceGallery({ performances }: { performances: Per
     []
   );
 
+  // Show the video in the page's "now playing" bar, so it can be paused,
+  // skipped or scrubbed from anywhere on the page.
+  const count = performances.length;
+  const currentTitle = performances[index]?.title ?? '';
+  useEffect(() => {
+    if (!started || fallback || !ready || !player.current) {
+      setVideo(null);
+      return;
+    }
+    setVideo({
+      title: currentTitle,
+      playing: videoIsPlaying,
+      detail: count > 1 ? `Video ${index + 1} of ${count}` : undefined,
+      hasNext: index + 1 < count,
+      toggle: () => {
+        if (videoPlaying.current) player.current?.pauseVideo();
+        else player.current?.playVideo();
+      },
+      next: () => playFromRef.current(index + 1),
+      seek: (seconds) => player.current?.seekTo(seconds, true),
+      stop: () => player.current?.pauseVideo(),
+      progress: () => ({ time: player.current?.getCurrentTime() || 0, duration: player.current?.getDuration() || 0 }),
+      reveal: () => section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    });
+  }, [started, fallback, ready, videoIsPlaying, index, count, currentTitle, setVideo]);
+
+  useEffect(() => () => setVideo(null), [setVideo]);
+
   if (performances.length === 0) return null;
   const current = performances[index];
   const next = performances[index + 1];
@@ -107,6 +143,7 @@ export default function PerformanceGallery({ performances }: { performances: Per
     if (player.current && loadedId.current === performances[i].youtubeId) player.current.loadVideoById(performances[i].youtubeId);
     if (scroll) section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  playFromRef.current = playFrom;
 
   return (
     <section id="performances" className="bg-[#1f1612] px-5 py-20 text-[#f3ead9] sm:px-10 lg:px-16 lg:py-28">
@@ -123,7 +160,7 @@ export default function PerformanceGallery({ performances }: { performances: Per
           {performances.length > 1 && !started && (
             <button
               type="button"
-              onClick={() => playFrom(0)}
+              onClick={() => playFrom(0, true)}
               className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#f3ead9] px-6 text-base font-semibold text-[#1f1612] hover:bg-white"
             >
               <PlayIcon className="h-5 w-5" aria-hidden="true" />
