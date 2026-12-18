@@ -87,13 +87,13 @@ export default function GuitarPractice({ userId }: Props) {
             },
             onError: () => {
               setIsPlaying(false);
-              setYtError("This YouTube video can't be played here. Ask your teacher for another track.");
+              setYtError("This track can't be played right now. Ask your teacher for another one.");
             },
           },
         });
       })
       .catch(() => {
-        if (!cancelled) setYtError("YouTube didn't load. Check your connection and try again.");
+        if (!cancelled) setYtError("This track didn't load. Check your connection and try again.");
       });
     return () => {
       cancelled = true;
@@ -295,7 +295,6 @@ export default function GuitarPractice({ userId }: Props) {
                   className={chip(selectedTrack?.id === track.id)}
                 >
                   {track.name}
-                  {backingTrackYouTubeId(track.audio_url) && <span className="ml-1.5 text-xs font-normal opacity-75">YouTube</span>}
                 </button>
               ))}
             </div>
