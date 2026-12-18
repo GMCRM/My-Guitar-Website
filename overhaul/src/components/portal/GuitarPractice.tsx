@@ -26,6 +26,12 @@ export default function GuitarPractice({ userId }: Props) {
   const [selectedKey, setSelectedKey] = useState<MusicalKey | null>(null);
   const [selectedPattern, setSelectedPattern] = useState<StrummingPattern | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  // Playback speed, 0.5 to 1.5. Pitch stays the same.
+  const [speed, setSpeed] = useState(1);
+  const speedRef = useRef(1);
+  speedRef.current = speed;
+  // What the track is really playing at (some tracks only change speed in steps).
+  const [actualSpeed, setActualSpeed] = useState(1);
 
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -37,6 +43,24 @@ export default function GuitarPractice({ userId }: Props) {
   const ytLoaded = useRef<string | null>(null);
   const playWhenReady = useRef(false);
   const [ytError, setYtError] = useState('');
+
+  // YouTube's player takes the speeds it offers; use the nearest one.
+  const applyYouTubeSpeed = (player: YouTubePlayer, rate: number) => {
+    const rates = player.getAvailablePlaybackRates?.() || [];
+    const nearest = rates.length > 1 ? rates.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a)) : rate;
+    player.setPlaybackRate?.(nearest);
+    window.setTimeout(() => setActualSpeed(player.getPlaybackRate?.() ?? nearest), 250);
+  };
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.preservesPitch = true;
+      audio.playbackRate = speed;
+    }
+    if (ytPlayer.current && ytReady.current) applyYouTubeSpeed(ytPlayer.current, speed);
+    else setActualSpeed(speed);
+  }, [speed]);
 
   useEffect(() => {
     if (!ytId) {
@@ -53,6 +77,8 @@ export default function GuitarPractice({ userId }: Props) {
       if (ytLoaded.current !== ytId && ytReady.current) {
         ytLoaded.current = ytId;
         ytPlayer.current.cueVideoById?.(ytId);
+        const p = ytPlayer.current;
+        window.setTimeout(() => applyYouTubeSpeed(p, speedRef.current), 300);
       }
       return;
     }
@@ -73,6 +99,7 @@ export default function GuitarPractice({ userId }: Props) {
           playerVars: { autoplay: 0, rel: 0, playsinline: 1, modestbranding: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
           events: {
             onReady: (e) => {
+              applyYouTubeSpeed(e.target, speedRef.current);
               ytReady.current = true;
               if (playWhenReady.current) e.target.playVideo();
             },
@@ -130,6 +157,8 @@ export default function GuitarPractice({ userId }: Props) {
   };
 
   const handleSelectTrack = (track: BackingTrack) => {
+    // Tracks that change speed in 25% steps: keep the chosen speed on a step.
+    if (backingTrackYouTubeId(track.audio_url)) setSpeed((s) => Math.min(1.5, Math.max(0.5, Math.round(s * 4) / 4)));
     setSelectedTrack(track);
     setIsPlaying(false);
     playWhenReady.current = false;
@@ -155,6 +184,8 @@ export default function GuitarPractice({ userId }: Props) {
       return;
     }
     if (audioRef.current) {
+      // Loading a new file resets its speed, so set it again on play.
+      audioRef.current.playbackRate = speed;
       audioRef.current.play().catch(() => {});
       setIsPlaying(true);
     }
@@ -254,6 +285,47 @@ export default function GuitarPractice({ userId }: Props) {
             </div>
           </div>
         </div>
+
+        {selectedTrack && (
+          <div className="mt-5 rounded-2xl portal-hero-tile px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <label htmlFor="practice-speed" className="text-sm font-semibold portal-hero-text">
+                Speed
+              </label>
+              <span className="text-sm tabular-nums portal-hero-muted" aria-live="polite">
+                {Math.round(actualSpeed * 100)}%{actualSpeed < 1 ? ' · slower' : actualSpeed > 1 ? ' · faster' : ' · normal'}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <span className="text-xs portal-hero-muted" aria-hidden="true">Slow</span>
+              <input
+                id="practice-speed"
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={ytId ? 0.25 : 0.05}
+                value={speed}
+                onChange={(e) => setSpeed(Number(e.target.value))}
+                aria-valuetext={`${Math.round(actualSpeed * 100)} percent`}
+                className="h-2 flex-1 cursor-pointer accent-[var(--portal-leaf)]"
+              />
+              <span className="text-xs portal-hero-muted" aria-hidden="true">Fast</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[0.75, 1, 1.25].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSpeed(preset)}
+                  aria-pressed={Math.abs(speed - preset) < 0.001}
+                  className={`min-h-9 rounded-full px-3 text-xs font-semibold ${Math.abs(speed - preset) < 0.001 ? 'bg-[var(--portal-leaf)] text-[#1d2412]' : 'bg-white/10 portal-hero-text hover:bg-white/20'}`}
+                >
+                  {preset === 1 ? 'Normal' : `${Math.round(preset * 100)}%`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-6">
           {isPlaying ? (
