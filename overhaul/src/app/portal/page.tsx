@@ -1,7 +1,7 @@
 'use client';
 
 import { apiFetch } from '@/lib/apiFetch';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   DocumentTextIcon,
@@ -22,7 +22,6 @@ import {
   BackwardIcon,
   FireIcon,
   WrenchScrewdriverIcon,
-  MicrophoneIcon,
   StopIcon
 } from '@heroicons/react/24/outline';
 import Navigation from '@/components/Navigation';
@@ -30,6 +29,7 @@ import GuitarPractice from '@/components/portal/GuitarPractice';
 import GuitarLeaderboard from '@/components/portal/GuitarLeaderboard';
 import ClassTotalPractice from '@/components/portal/ClassTotalPractice';
 import PracticeTracker from '@/components/portal/PracticeTracker';
+import GuitarTuner from '@/components/portal/GuitarTuner';
 import MaterialsPanel from '@/components/portal/materials/MaterialsPanel';
 import { usePracticeLog } from '@/hooks/usePracticeLog';
 import { todayKey } from '@/lib/practiceStats';
@@ -43,16 +43,6 @@ declare global {
     onYouTubeIframeAPIReady: () => void;
   }
 }
-
-// Guitar Tuner constants
-const GUITAR_STRINGS = [
-  { name: "E2", freq: 82.41 },
-  { name: "A2", freq: 110.0 },
-  { name: "D3", freq: 146.83 },
-  { name: "G3", freq: 196.0 },
-  { name: "B3", freq: 246.94 },
-  { name: "E4", freq: 329.63 },
-];
 
 type PortalMode = 'student-self' | 'super-admin-preview' | 'teacher-assigned-readonly';
 
@@ -311,344 +301,6 @@ const StudentPortal = () => {
     readOnly: isTeacherReadOnlyMode,
   });
 
-  // Guitar Tuner state
-  const [tunerRunning, setTunerRunning] = useState(false);
-  const [tunerStatus, setTunerStatus] = useState('Click Start to begin tuning');
-  const [tunerSelectedTarget, setTunerSelectedTarget] = useState<string>('AUTO');
-  const [tunerFrequency, setTunerFrequency] = useState<number | null>(null);
-  const [tunerNote, setTunerNote] = useState<string>('—');
-  const [tunerCents, setTunerCents] = useState<number>(0);
-  const [tunerConfidence, setTunerConfidence] = useState<number>(0);
-  const [tunerIsInTune, setTunerIsInTune] = useState(false);
-  const [tunerIsSettling, setTunerIsSettling] = useState(false);
-  const [tunerSupported, setTunerSupported] = useState(true);
-  
-  // Guitar Tuner refs (for audio objects that shouldn't trigger re-renders)
-  const tunerAudioContextRef = useRef<AudioContext | null>(null);
-  const tunerAnalyserRef = useRef<AnalyserNode | null>(null);
-  const tunerMediaStreamRef = useRef<MediaStream | null>(null);
-  const tunerTimeDataRef = useRef<Float32Array | null>(null);
-  const tunerRafIdRef = useRef<number | null>(null);
-  const tunerRunningRef = useRef<boolean>(false);
-  const tunerSmoothedCentsRef = useRef<number>(0);
-  const tunerFreqHistoryRef = useRef<number[]>([]);
-  const tunerLastCentsRef = useRef<number>(0);
-  const tunerVelocityRef = useRef<number>(0);
-  const tunerConfidenceRef = useRef<number>(0);
-  const tunerBeepContextRef = useRef<AudioContext | null>(null);
-  const tunerMeterRef = useRef<HTMLDivElement | null>(null);
-
-  // Guitar Tuner helper functions
-  const getNearestString = useCallback((frequency: number) => {
-    let best = GUITAR_STRINGS[0];
-    let minDiff = Math.abs(frequency - best.freq);
-    for (let i = 1; i < GUITAR_STRINGS.length; i++) {
-      const diff = Math.abs(frequency - GUITAR_STRINGS[i].freq);
-      if (diff < minDiff) {
-        minDiff = diff;
-        best = GUITAR_STRINGS[i];
-      }
-    }
-    return best;
-  }, []);
-
-  const getTargetString = useCallback(() => {
-    if (tunerSelectedTarget === 'AUTO') return null;
-    return GUITAR_STRINGS.find((s) => s.name === tunerSelectedTarget) || null;
-  }, [tunerSelectedTarget]);
-
-  const frequencyToNoteName = useCallback((frequency: number) => {
-    if (!frequency || frequency <= 0) return '—';
-    const A4 = 440;
-    const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const midi = Math.round(12 * Math.log2(frequency / A4) + 69);
-    const note = NOTES[midi % 12];
-    const octave = Math.floor(midi / 12) - 1;
-    return `${note}${octave}`;
-  }, []);
-
-  const centsOff = useCallback((frequency: number, target: number) => {
-    if (!frequency || !target || frequency <= 0 || target <= 0) return 0;
-    return Math.round(1200 * Math.log2(frequency / target));
-  }, []);
-
-  const medianFilter = useCallback((value: number, history: number[], size = 5) => {
-    history.push(value);
-    if (history.length > size) history.shift();
-    const sorted = [...history].sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)];
-  }, []);
-
-  const correctOctave = useCallback((detected: number, target: number) => {
-    let corrected = detected;
-    while (corrected > target * 1.5) corrected /= 2;
-    while (corrected < target * 0.75) corrected *= 2;
-    return corrected;
-  }, []);
-
-  // Autocorrelation-based pitch detection
-  const autoCorrelate = useCallback((buf: Float32Array, sampleRate: number) => {
-    const SIZE = buf.length;
-    let rms = 0;
-    for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
-    rms = Math.sqrt(rms / SIZE);
-    if (rms < 0.005) return -1;
-
-    const minPeriod = Math.floor(sampleRate / 500);
-    const maxPeriod = Math.floor(sampleRate / 75);
-
-    let r1 = 0, r2 = SIZE - 1;
-    const thresh = 0.15;
-    for (let i = 0; i < SIZE / 2; i++) {
-      if (Math.abs(buf[i]) < thresh) {
-        r1 = i;
-        break;
-      }
-    }
-    for (let i = 1; i < SIZE / 2; i++) {
-      if (Math.abs(buf[SIZE - i]) < thresh) {
-        r2 = SIZE - i;
-        break;
-      }
-    }
-
-    const trimmed = buf.slice(r1, r2);
-    const newSize = trimmed.length;
-    const autocorr = new Float32Array(newSize);
-
-    for (let lag = 0; lag < newSize; lag++) {
-      let sum = 0;
-      for (let i = 0; i < newSize - lag; i++) sum += trimmed[i] * trimmed[i + lag];
-      autocorr[lag] = sum;
-    }
-
-    const norm = autocorr[0];
-    if (norm === 0) return -1;
-    for (let i = 0; i < newSize; i++) autocorr[i] /= norm;
-
-    let peakIndex = -1;
-    let peakValue = 0;
-    const searchStart = Math.max(minPeriod, 1);
-    const searchEnd = Math.min(maxPeriod, newSize - 1);
-
-    for (let i = searchStart; i < searchEnd; i++) {
-      if (
-        autocorr[i] > 0.4 &&
-        autocorr[i] > autocorr[i - 1] &&
-        autocorr[i] >= autocorr[i + 1] &&
-        autocorr[i] > peakValue
-      ) {
-        peakValue = autocorr[i];
-        peakIndex = i;
-      }
-    }
-
-    if (peakIndex <= 0 || peakValue < 0.4) return -1;
-
-    const x0 = peakIndex - 1;
-    const x2 = peakIndex + 1;
-    const y0 = autocorr[x0];
-    const y1 = autocorr[peakIndex];
-    const y2 = autocorr[x2];
-    const denom = y0 - 2 * y1 + y2;
-    const shift = denom !== 0 ? (0.5 * (y0 - y2)) / denom : 0;
-    const refined = peakIndex + shift;
-
-    const freq = sampleRate / refined;
-    if (!isFinite(freq) || freq <= 0 || freq < 70 || freq > 500) return -1;
-    return freq;
-  }, []);
-
-  // Play reference beep
-  const playReferenceBeep = useCallback(() => {
-    const target = getTargetString();
-    if (!target) {
-      setTunerStatus('Select a string to play reference beep.');
-      return;
-    }
-
-    let ctx = tunerBeepContextRef.current;
-    if (!ctx || ctx.state === 'closed') {
-      ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      tunerBeepContextRef.current = ctx;
-    }
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(target.freq, ctx.currentTime);
-
-    gain.gain.setValueAtTime(0.0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 0.05);
-    gain.gain.linearRampToValueAtTime(0.0, ctx.currentTime + 1.0);
-
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 1.05);
-    setTunerStatus(`Reference beep: ${target.name}`);
-  }, [getTargetString]);
-
-  // Tuner update loop
-  const tunerUpdate = useCallback(() => {
-    if (!tunerRunningRef.current) return;
-
-    const analyser = tunerAnalyserRef.current;
-    const audioContext = tunerAudioContextRef.current;
-    const timeData = tunerTimeDataRef.current;
-
-    if (!analyser || !audioContext || !timeData) return;
-
-    analyser.getFloatTimeDomainData(timeData);
-    let freq = autoCorrelate(timeData, audioContext.sampleRate);
-
-    if (freq > 0) {
-      const target = getTargetString();
-      const base = target ? target : getNearestString(freq);
-
-      if (target) {
-        freq = correctOctave(freq, base.freq);
-      }
-
-      const filterSize = freq > 200 ? 4 : 7;
-      freq = medianFilter(freq, tunerFreqHistoryRef.current, filterSize);
-
-      const cents = centsOff(freq, base.freq);
-      const noteName = frequencyToNoteName(freq);
-
-      const baseDiff = Math.abs(cents - tunerSmoothedCentsRef.current);
-      const isHighFreq = freq > 200;
-
-      tunerVelocityRef.current = 0.7 * tunerVelocityRef.current + 0.3 * (cents - tunerLastCentsRef.current);
-      tunerLastCentsRef.current = cents;
-
-      const velocityFactor = Math.max(0.5, 1 - Math.abs(tunerVelocityRef.current) / 30);
-
-      let alpha: number;
-      if (target) {
-        alpha = isHighFreq
-          ? baseDiff > 15 ? 0.3 : 0.2
-          : baseDiff > 15 ? 0.25 : 0.15;
-        alpha *= velocityFactor;
-      } else {
-        alpha = (baseDiff > 10 ? 0.45 : 0.35) * velocityFactor;
-      }
-
-      tunerSmoothedCentsRef.current = tunerSmoothedCentsRef.current + alpha * (cents - tunerSmoothedCentsRef.current);
-      const smoothedCents = tunerSmoothedCentsRef.current;
-
-      const stability = 1 - Math.min(1, Math.abs(tunerVelocityRef.current) / 20);
-      tunerConfidenceRef.current = 0.8 * tunerConfidenceRef.current + 0.2 * stability;
-      const confidence = tunerConfidenceRef.current;
-
-      const good = Math.abs(smoothedCents) <= 5 && confidence > 0.6;
-      const settling = confidence < 0.5;
-
-      setTunerFrequency(freq);
-      setTunerNote(noteName);
-      setTunerCents(Math.round(smoothedCents));
-      setTunerConfidence(confidence);
-      setTunerIsInTune(good);
-      setTunerIsSettling(settling);
-
-      const statusMsg = good ? 'In tune!' : settling ? 'Settling…' : 'Tuning…';
-      setTunerStatus(statusMsg);
-    } else {
-      setTunerStatus('Listening… (no stable pitch)');
-      setTunerCents(0);
-      setTunerFrequency(null);
-      setTunerNote('—');
-      tunerSmoothedCentsRef.current = 0;
-    }
-
-    tunerRafIdRef.current = requestAnimationFrame(tunerUpdate);
-  }, [autoCorrelate, centsOff, correctOctave, frequencyToNoteName, getNearestString, getTargetString, medianFilter]);
-
-  // Start tuner
-  const startTuner = useCallback(async () => {
-    if (tunerRunningRef.current) return;
-
-    try {
-      setTunerStatus('Requesting microphone…');
-      
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-
-      tunerMediaStreamRef.current = stream;
-      
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      tunerAudioContextRef.current = audioContext;
-      
-      const source = audioContext.createMediaStreamSource(stream);
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 4096;
-      tunerAnalyserRef.current = analyser;
-      tunerTimeDataRef.current = new Float32Array(analyser.fftSize);
-      
-      source.connect(analyser);
-      
-      tunerRunningRef.current = true;
-      setTunerRunning(true);
-      setTunerStatus('Listening…');
-      
-      tunerUpdate();
-    } catch (err) {
-      console.error(err);
-      setTunerStatus('Microphone permission denied or unavailable.');
-    }
-  }, [tunerUpdate]);
-
-  // Stop tuner
-  const stopTuner = useCallback(() => {
-    tunerRunningRef.current = false;
-    setTunerRunning(false);
-
-    if (tunerRafIdRef.current) {
-      cancelAnimationFrame(tunerRafIdRef.current);
-      tunerRafIdRef.current = null;
-    }
-
-    if (tunerMediaStreamRef.current) {
-      for (const track of tunerMediaStreamRef.current.getTracks()) {
-        track.stop();
-      }
-      tunerMediaStreamRef.current = null;
-    }
-
-    if (tunerAudioContextRef.current) {
-      tunerAudioContextRef.current.close();
-      tunerAudioContextRef.current = null;
-    }
-
-    setTunerStatus('Stopped');
-    setTunerFrequency(null);
-    setTunerNote('—');
-    setTunerCents(0);
-    setTunerConfidence(0);
-    setTunerIsInTune(false);
-    setTunerIsSettling(false);
-    tunerSmoothedCentsRef.current = 0;
-    tunerFreqHistoryRef.current = [];
-    tunerLastCentsRef.current = 0;
-    tunerVelocityRef.current = 0;
-    tunerConfidenceRef.current = 0;
-  }, []);
-
-  // Handle string selection
-  const selectTunerString = useCallback((stringName: string) => {
-    setTunerSelectedTarget(stringName);
-    tunerSmoothedCentsRef.current = 0;
-    tunerFreqHistoryRef.current = [];
-    tunerLastCentsRef.current = 0;
-    tunerVelocityRef.current = 0;
-    tunerConfidenceRef.current = 0;
-  }, []);
-
   // Persist active tab to localStorage
   useEffect(() => {
     sessionStorage.setItem('studentPortalActiveTab', activeTab);
@@ -760,46 +412,6 @@ const StudentPortal = () => {
     }
   }, [videos, currentVideoIndex]);
 
-  // Feature detection for tuner
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const supported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-      setTunerSupported(supported);
-      if (!supported) {
-        setTunerStatus('getUserMedia not supported in this browser.');
-      }
-    }
-  }, []);
-
-  // Cleanup tuner when leaving the tab or unmounting
-  useEffect(() => {
-    if (activeTab !== 'tuner' && tunerRunning) {
-      stopTuner();
-    }
-  }, [activeTab, tunerRunning, stopTuner]);
-
-  // Cleanup tuner on unmount
-  useEffect(() => {
-    return () => {
-      if (tunerRunningRef.current) {
-        tunerRunningRef.current = false;
-        if (tunerRafIdRef.current) {
-          cancelAnimationFrame(tunerRafIdRef.current);
-        }
-        if (tunerMediaStreamRef.current) {
-          for (const track of tunerMediaStreamRef.current.getTracks()) {
-            track.stop();
-          }
-        }
-        if (tunerAudioContextRef.current) {
-          tunerAudioContextRef.current.close();
-        }
-        if (tunerBeepContextRef.current && tunerBeepContextRef.current.state !== 'closed') {
-          tunerBeepContextRef.current.close();
-        }
-      }
-    };
-  }, []);
 
   // Load students list for admin mode
   const loadLeaderboardOptInStatus = async (studentId: string) => {
@@ -1116,23 +728,22 @@ const StudentPortal = () => {
           {/* Show content only if: not admin mode OR admin mode with student selected */}
           {(!isAdminMode || selectedStudentId) ? (
             <>
-              {/* Tab Navigation: one scrollable row on phones */}
-              <div className="-mx-4 mb-6 px-4 sm:mx-0 sm:px-0">
-                <div role="tablist" aria-label="Portal sections" className="no-scrollbar flex gap-1 overflow-x-auto">
-                  {PORTAL_TABS.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeTab === tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className="portal-tab flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold sm:text-base"
-                    >
-                      <tab.icon className="h-5 w-5" aria-hidden="true" />
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+              {/* Tab Navigation: every tool visible at once. A 3x2 grid of tiles on
+                  phones (a scrolling row hid the last three), one row on wider screens. */}
+              <div role="tablist" aria-label="Portal sections" className="mb-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-1">
+                {PORTAL_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className="portal-tab portal-tab-tile flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[13px] font-semibold leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-base"
+                  >
+                    <tab.icon className="h-6 w-6 sm:h-5 sm:w-5" aria-hidden="true" />
+                    {tab.label}
+                  </button>
+                ))}
               </div>
 
               {/* Tab Content */}
@@ -1241,120 +852,7 @@ const StudentPortal = () => {
                 </PracticeTracker>
               )}
 
-              {activeTab === 'tuner' && (
-                <section className="portal-card rounded-3xl p-5 sm:p-8" aria-labelledby="tuner-heading">
-                  <h2 id="tuner-heading" className="text-xl font-semibold portal-ink">Tuner</h2>
-
-                  {!tunerSupported ? (
-                    <div className="py-10 text-center">
-                      <MicrophoneIcon className="mx-auto mb-3 h-12 w-12 portal-muted" aria-hidden="true" />
-                      <p className="portal-ink">This browser can&apos;t use the microphone.</p>
-                      <p className="mt-1 text-sm portal-muted">Try Safari or Chrome on an up-to-date phone.</p>
-                    </div>
-                  ) : (
-                    <div className="mx-auto mt-5 max-w-lg">
-                      {/* Readout first: big enough to read with the phone on a stand */}
-                      <div
-                        className={`rounded-3xl p-5 text-center text-white transition-colors duration-300 ${
-                          tunerIsInTune ? 'bg-[#3f5a26]' : 'bg-[var(--portal-deep)]'
-                        }`}
-                        aria-live="polite"
-                      >
-                        <p className="text-sm text-[#d9e4c8]">
-                          {tunerSelectedTarget === 'AUTO' ? 'Auto' : `String ${tunerSelectedTarget}`}
-                          {tunerFrequency ? ` · ${tunerFrequency.toFixed(1)} Hz` : ''}
-                        </p>
-                        <p className="mt-1 text-6xl font-bold tabular-nums sm:text-7xl">{tunerNote}</p>
-                        <p className="mt-2 text-lg font-semibold">
-                          {!tunerRunning
-                            ? 'Tap Start, then play one string'
-                            : tunerIsInTune
-                            ? 'In tune'
-                            : tunerFrequency
-                            ? tunerCents < 0
-                              ? `Flat by ${Math.abs(tunerCents)} cents: tighten`
-                              : `Sharp by ${tunerCents} cents: loosen`
-                            : tunerStatus}
-                        </p>
-
-                        <div ref={tunerMeterRef} className="relative mt-5 h-14" aria-hidden="true">
-                          <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/15" />
-                          <div className="absolute left-1/2 top-1/2 h-10 w-[10%] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-[#87aa6a]/35" />
-                          <div className="absolute inset-x-0 bottom-0 flex justify-between text-xs text-white/70">
-                            <span>flat</span>
-                            <span>sharp</span>
-                          </div>
-                          <div
-                            className={`absolute top-1 h-10 w-1.5 -translate-x-1/2 rounded-full transition-[left] duration-100 ${
-                              tunerIsInTune ? 'bg-[#b9dc8f]' : tunerIsSettling ? 'bg-amber-300' : 'bg-[#f2b794]'
-                            }`}
-                            style={{
-                              // ±50 cents spans the full width; the green band is ±5 cents.
-                              left: `${50 + Math.max(-50, Math.min(50, tunerCents))}%`,
-                              opacity: tunerRunning ? Math.max(0.4, tunerConfidence) : 0.3,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="mt-5 flex gap-3">
-                        {!tunerRunning ? (
-                          <button
-                            type="button"
-                            onClick={startTuner}
-                            className="portal-button inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold"
-                          >
-                            <MicrophoneIcon className="h-5 w-5" aria-hidden="true" />
-                            Start
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={stopTuner}
-                            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#8a2f1d] px-5 text-base font-semibold text-white"
-                          >
-                            <StopIcon className="h-5 w-5" aria-hidden="true" />
-                            Stop
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={playReferenceBeep}
-                          disabled={tunerSelectedTarget === 'AUTO'}
-                          className="portal-icon-button inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold disabled:opacity-40"
-                          title={tunerSelectedTarget === 'AUTO' ? 'Pick a string to hear its note' : undefined}
-                        >
-                          <SpeakerWaveIcon className="h-5 w-5" aria-hidden="true" />
-                          Hear note
-                        </button>
-                      </div>
-
-                      <fieldset className="mt-5">
-                        <legend className="mb-2 text-sm portal-muted">String</legend>
-                        <div className="grid grid-cols-7 gap-1.5">
-                          {[{ name: 'AUTO', label: 'Auto' }, ...GUITAR_STRINGS.map((s) => ({ name: s.name, label: s.name }))].map((option) => (
-                            <button
-                              key={option.name}
-                              type="button"
-                              onClick={() => selectTunerString(option.name)}
-                              aria-pressed={tunerSelectedTarget === option.name}
-                              className={`min-h-12 rounded-xl text-sm font-semibold ${
-                                tunerSelectedTarget === option.name ? 'portal-button' : 'portal-icon-button'
-                              }`}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-                      </fieldset>
-
-                      <p className="mt-5 text-sm portal-muted">
-                        Hold the phone near the guitar and play one string at a time. Picking a string is more accurate than Auto.
-                      </p>
-                    </div>
-                  )}
-                </section>
-              )}
+              {activeTab === 'tuner' && <GuitarTuner />}
 
               {/* Practice Tab */}
               {activeTab === 'practice' && (

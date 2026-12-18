@@ -135,8 +135,8 @@ export default function Navigation() {
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#1f1612]">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8" aria-label="Global">
-        <div className="flex lg:flex-1">
-          <Link href="/" className="-m-1.5 p-1.5 flex items-center space-x-3">
+        <div className="flex shrink-0 lg:flex-1">
+          <Link href="/" className="-m-1.5 p-1.5 flex items-center space-x-3 whitespace-nowrap">
             <div className="h-12 w-12 flex items-center justify-center">
               <img 
                 src="/guitar-logo.png" 
@@ -162,7 +162,7 @@ export default function Navigation() {
           </button>
         </div>
         
-        <div className="hidden lg:flex lg:gap-x-12">
+        <div className="hidden lg:ml-8 lg:flex lg:gap-x-7 xl:gap-x-12">
           {navigation.map((item) => (
             <Link
               key={item.name}

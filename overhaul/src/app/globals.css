@@ -202,6 +202,11 @@ textarea:focus-visible {
 .portal-tab { color: var(--portal-muted); transition: background-color 0.15s ease, color 0.15s ease; }
 .portal-tab:hover { color: var(--portal-ink); background-color: rgba(83, 89, 37, 0.08); }
 .portal-tab[aria-selected="true"] { background-color: var(--portal-forest); color: #fff; }
+/* On phones each tab is a tile with a visible edge, so all six read as buttons. */
+@media (max-width: 639px) {
+  .portal-tab-tile { background-color: #fffdf8; border: 1px solid #e4dccb; color: var(--portal-ink); }
+  .portal-tab-tile[aria-selected="true"] { border-color: var(--portal-forest); }
+}
 
 .portal-button {
   background-color: var(--portal-forest);
@@ -219,3 +224,9 @@ textarea:focus-visible {
   0%, 100% { transform: scaleY(0.35); }
   50% { transform: scaleY(1); }
 }
+
+/* Tuner needle: eases between frames, colored by how close the note is. */
+.tuner-needle { background-color: #8a4a12; transition: left 90ms linear, background-color 150ms ease; }
+.tuner-needle[data-state="near"] { background-color: #c98a2b; }
+.tuner-needle[data-state="in"] { background-color: #4f7a2a; }
+@media (prefers-reduced-motion: reduce) { .tuner-needle { transition: background-color 150ms ease; } }
