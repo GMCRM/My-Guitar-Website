@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { extractYouTubeId } from '@/lib/youtubeId';
 import { createClient } from '@supabase/supabase-js';
 import { canAccessStudent, resolveActorContext } from '../_utils/teacherAuth';
 
@@ -15,20 +16,6 @@ const supabase = createClient(
 );
 
 // Helper function to extract YouTube video ID from URL
-function extractYouTubeId(url: string): string | null {
-  const patterns = [
-    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/,
-    /^([a-zA-Z0-9_-]{11})$/ // Direct video ID
-  ];
-  
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return match[1];
-  }
-  
-  return null;
-}
-
 // Helper function to fetch video data from YouTube oEmbed API
 async function fetchVideoData(videoId: string) {
   try {

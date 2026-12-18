@@ -8,9 +8,11 @@ import { supabase } from '@/lib/supabase';
 
 interface Props {
   studentId: string;
+  /** Called after the selection is saved. */
+  onSaved?: () => void;
 }
 
-export default function StudentPracticeAssignment({ studentId }: Props) {
+export default function StudentPracticeAssignment({ studentId, onSaved }: Props) {
   const [allTracks, setAllTracks] = useState<BackingTrack[]>([]);
   const [allPatterns, setAllPatterns] = useState<StrummingPattern[]>([]);
   const [allKeys, setAllKeys] = useState<MusicalKey[]>([]);
@@ -117,6 +119,7 @@ export default function StudentPracticeAssignment({ studentId }: Props) {
       const json = await res.json();
       if (json.success) {
         setHasChanges(false);
+        onSaved?.();
       } else {
         alert(`Failed to save: ${json.error}`);
       }

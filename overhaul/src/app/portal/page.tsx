@@ -31,6 +31,7 @@ import ClassTotalPractice from '@/components/portal/ClassTotalPractice';
 import PracticeTracker from '@/components/portal/PracticeTracker';
 import GuitarTuner from '@/components/portal/GuitarTuner';
 import MaterialsPanel from '@/components/portal/materials/MaterialsPanel';
+import { AssignmentTools, MaterialTools, PlayAlongTools, VideoTools } from '@/components/portal/teacher/TeacherTools';
 import { usePracticeLog } from '@/hooks/usePracticeLog';
 import { todayKey } from '@/lib/practiceStats';
 import { supabase } from '@/lib/supabase';
@@ -292,6 +293,7 @@ const StudentPortal = () => {
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
   const [classTotalVisible, setClassTotalVisible] = useState(false);
+  const [practiceVersion, setPracticeVersion] = useState(0);
   const isAdminMode = portalMode !== 'student-self';
   const isTeacherReadOnlyMode = portalMode === 'teacher-assigned-readonly';
   const currentStudentId: string | null = isAdminMode ? selectedStudentId || null : user?.id ?? null;
@@ -646,6 +648,18 @@ const StudentPortal = () => {
     return shortId ? `Student ${shortId}` : 'Student';
   };
 
+  // In the admin preview the teacher can add things for the student right here.
+  const selectedStudent = students.find((s) => s.id === selectedStudentId);
+  const teacherTools =
+    portalMode === 'super-admin-preview' && selectedStudentId && user?.email
+      ? {
+          studentId: selectedStudentId,
+          studentName: selectedStudent?.user_metadata?.first_name || selectedStudent?.first_name || getStudentDisplayName(selectedStudent),
+          userEmail: user.email as string,
+          onChanged: () => loadStudentDataViaAPI(selectedStudentId),
+        }
+      : null;
+
   useEffect(() => {
     if (!loading && !user) {
       router.replace('/');
@@ -747,6 +761,7 @@ const StudentPortal = () => {
               </div>
 
               {/* Tab Content */}
+              {activeTab === 'materials' && teacherTools && <MaterialTools key={teacherTools.studentId} {...teacherTools} materials={materials} />}
               {activeTab === 'materials' && currentStudentId && (
                 <MaterialsPanel
                   materials={materials}
@@ -759,6 +774,7 @@ const StudentPortal = () => {
                 />
               )}
 
+              {activeTab === 'videos' && teacherTools && <VideoTools key={teacherTools.studentId} {...teacherTools} videos={videos} />}
               {activeTab === 'videos' && (
                 <section className="portal-hero rounded-3xl p-4 sm:p-6" aria-label="Videos">
                   {videos.length === 0 ? (
@@ -773,6 +789,7 @@ const StudentPortal = () => {
                 </section>
               )}
 
+              {activeTab === 'schedule' && teacherTools && <AssignmentTools key={teacherTools.studentId} {...teacherTools} assignments={assignments} />}
               {activeTab === 'schedule' && (
                 <section className="portal-card rounded-3xl p-5 sm:p-8" aria-labelledby="assignments-heading">
                   <div className="flex items-baseline justify-between gap-4">
@@ -855,8 +872,16 @@ const StudentPortal = () => {
               {activeTab === 'tuner' && <GuitarTuner />}
 
               {/* Practice Tab */}
+              {activeTab === 'practice' && teacherTools && (
+                <PlayAlongTools
+                  key={teacherTools.studentId}
+                  studentId={teacherTools.studentId}
+                  studentName={teacherTools.studentName}
+                  onChanged={() => setPracticeVersion((v) => v + 1)}
+                />
+              )}
               {activeTab === 'practice' && (
-                <GuitarPractice userId={isAdminMode && selectedStudentId ? selectedStudentId : (user?.id || '')} />
+                <GuitarPractice key={`${currentStudentId}-${practiceVersion}`} userId={isAdminMode && selectedStudentId ? selectedStudentId : (user?.id || '')} />
               )}
             </>
           ) : (
