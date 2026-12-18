@@ -9,6 +9,8 @@ export interface YouTubePlayer {
   getCurrentTime(): number;
   getDuration(): number;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
+  setPlaybackRate?(rate: number): void;
+  getPlaybackRate?(): number;
   destroy(): void;
 }
 

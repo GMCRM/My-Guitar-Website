@@ -30,20 +30,13 @@ import GuitarLeaderboard from '@/components/portal/GuitarLeaderboard';
 import ClassTotalPractice from '@/components/portal/ClassTotalPractice';
 import PracticeTracker from '@/components/portal/PracticeTracker';
 import GuitarTuner from '@/components/portal/GuitarTuner';
+import LessonVideos from '@/components/portal/LessonVideos';
 import MaterialsPanel from '@/components/portal/materials/MaterialsPanel';
 import { AssignmentTools, MaterialTools, PlayAlongTools, VideoTools } from '@/components/portal/teacher/TeacherTools';
 import { usePracticeLog } from '@/hooks/usePracticeLog';
 import { todayKey } from '@/lib/practiceStats';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
-
-// YouTube API types
-declare global {
-  interface Window {
-    YT: any;
-    onYouTubeIframeAPIReady: () => void;
-  }
-}
 
 type PortalMode = 'student-self' | 'super-admin-preview' | 'teacher-assigned-readonly';
 
@@ -58,217 +51,6 @@ const PORTAL_TABS: { id: PortalTab; label: string; icon: typeof FireIcon }[] = [
   { id: 'videos', label: 'Videos', icon: SpeakerWaveIcon },
   { id: 'tuner', label: 'Tuner', icon: WrenchScrewdriverIcon },
 ];
-
-// Video Player Component (simplified version based on music page)
-const VideoPlayer = ({ videos, currentIndex, onVideoChange }: any) => {
-  const [player, setPlayer] = useState<any>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentKey, setCurrentKey] = useState(0);
-  
-  const currentVideo = videos[currentIndex];
-
-  // Load YouTube Player API
-  useEffect(() => {
-    if (typeof window === 'undefined' || !currentVideo) return;
-
-    // Load YouTube API if not already loaded
-    if (!window.YT) {
-      const script = document.createElement('script');
-      script.src = 'https://www.youtube.com/iframe_api';
-      script.async = true;
-      document.body.appendChild(script);
-
-      window.onYouTubeIframeAPIReady = () => {
-        initializePlayer();
-      };
-    } else {
-      initializePlayer();
-    }
-  }, [currentVideo?.youtube_id, currentKey]);
-
-  const initializePlayer = () => {
-    if (!window.YT || !window.YT.Player || !currentVideo) return;
-
-    // Destroy old player if it exists
-    if (player) {
-      try {
-        player.destroy();
-      } catch (error) {
-        console.log('Error destroying old player:', error);
-      }
-      setPlayer(null);
-    }
-
-    try {
-      const newPlayer = new window.YT.Player(`youtube-player-${currentKey}`, {
-        height: '100%',
-        width: '100%',
-        videoId: currentVideo.youtube_id,
-        playerVars: {
-          rel: 0,
-          modestbranding: 1,
-          controls: 1,
-          autoplay: 0,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (event: any) => {
-            setPlayer(event.target);
-          },
-          onError: (event: any) => {
-            console.error('YouTube player error:', event.data);
-          }
-        },
-      });
-    } catch (error) {
-      console.error('Error creating YouTube player:', error);
-    }
-  };
-
-  const togglePlay = () => {
-    if (player) {
-      if (isPlaying) {
-        player.pauseVideo();
-        setIsPlaying(false);
-      } else {
-        player.playVideo();
-        setIsPlaying(true);
-      }
-    }
-  };
-
-  const selectVideo = (index: number) => {
-    onVideoChange(index);
-    setIsPlaying(false);
-    setCurrentKey(prev => prev + 1);
-  };
-
-  if (!currentVideo) {
-    return (
-      <div className="h-96 flex items-center justify-center bg-gray-100">
-        <p className="text-gray-500">No videos available</p>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      {/* Main Video Player */}
-      <div className="aspect-video rounded-2xl overflow-hidden mb-6 relative">
-        <div
-          id={`youtube-player-${currentKey}`}
-          className="w-full h-full rounded-2xl"
-        ></div>
-      </div>
-      
-      {/* Video Info */}
-      <div className="mb-6">
-        <div className="mb-4">
-          <h3 className="text-xl font-bold text-white mb-2">
-            {currentVideo.title}
-          </h3>
-          {currentVideo.description && (
-            <p className="text-white text-opacity-70 text-sm">
-              {currentVideo.description}
-            </p>
-          )}
-        </div>
-        
-        {/* Video Controls - Centered on mobile, right-aligned on desktop */}
-        <div className="flex items-center justify-center space-x-4 sm:justify-end">
-          <button
-            onClick={() => {
-              const newIndex = (currentIndex - 1 + videos.length) % videos.length;
-              selectVideo(newIndex);
-            }}
-            className="p-3 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#BC6A1B'}}
-            disabled={videos.length <= 1}
-          >
-            <BackwardIcon className="w-6 h-6 text-white" />
-          </button>
-          
-          <button
-            onClick={togglePlay}
-            className="p-4 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#602718'}}
-          >
-            {isPlaying ? (
-              <div className="w-8 h-8 flex items-center justify-center">
-                <div className="w-2 h-6 bg-white rounded mr-1"></div>
-                <div className="w-2 h-6 bg-white rounded"></div>
-              </div>
-            ) : (
-              <PlayIcon className="w-8 h-8 text-white ml-1" />
-            )}
-          </button>
-          
-          <button
-            onClick={() => {
-              const newIndex = (currentIndex + 1) % videos.length;
-              selectVideo(newIndex);
-            }}
-            className="p-3 rounded-full hover:scale-110 transition-transform"
-            style={{backgroundColor: '#BC6A1B'}}
-            disabled={videos.length <= 1}
-          >
-            <ForwardIcon className="w-6 h-6 text-white" />
-          </button>
-        </div>
-      </div>
-      
-      {/* Video List */}
-      {videos.length > 1 && (
-        <div className="border-t border-white border-opacity-20 pt-6">
-          <h4 className="text-lg font-semibold text-white mb-4">Assigned Videos ({videos.length})</h4>
-          <div className="space-y-3 max-h-64 overflow-y-auto">
-            {videos.map((video: any, index: number) => (
-              <button
-                key={video.id}
-                onClick={() => selectVideo(index)}
-                className={`w-full flex items-center space-x-4 p-3 rounded-xl transition-all hover:bg-white hover:bg-opacity-10 ${
-                  index === currentIndex ? 'ring-2 ring-orange-400 bg-orange-900 bg-opacity-30' : ''
-                }`}
-              >
-                <div className="relative flex-shrink-0">
-                  <img
-                    src={video.thumbnail_url || `https://img.youtube.com/vi/${video.youtube_id}/mqdefault.jpg`}
-                    alt={video.title}
-                    className="w-20 h-12 object-cover rounded-lg"
-                  />
-                  {index === currentIndex && (
-                    <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center rounded-lg">
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{backgroundColor: '#BC6A1B'}}>
-                        <PlayIcon className="w-3 h-3 text-white ml-0.5" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 text-left">
-                  <p className={`font-medium text-sm line-clamp-1 ${
-                    index === currentIndex ? 'text-white' : 'text-white'
-                  }`}>
-                    {video.title}
-                  </p>
-                  {video.description && (
-                    <p className={`text-xs line-clamp-1 ${
-                      index === currentIndex ? 'text-white text-opacity-80' : 'text-white text-opacity-60'
-                    }`}>
-                      {video.description}
-                    </p>
-                  )}
-                </div>
-                <div className="text-xs text-white text-opacity-60">
-                  {index + 1}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
 
 const StudentPortal = () => {
   const router = useRouter();
@@ -290,7 +72,6 @@ const StudentPortal = () => {
     }
     return 'habits';
   });
-  const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
   const [classTotalVisible, setClassTotalVisible] = useState(false);
   const [practiceVersion, setPracticeVersion] = useState(0);
@@ -405,14 +186,6 @@ const StudentPortal = () => {
 
     loadLeaderboardOptInStatus(studentIdToCheck);
   }, [user, isAdminMode, selectedStudentId]);
-
-
-  // Reset video index when videos change
-  useEffect(() => {
-    if (videos.length > 0 && currentVideoIndex >= videos.length) {
-      setCurrentVideoIndex(0);
-    }
-  }, [videos, currentVideoIndex]);
 
 
   // Load students list for admin mode
@@ -564,19 +337,6 @@ const StudentPortal = () => {
       console.error('Error loading student data:', error);
     }
   };
-
-  const nextVideo = () => {
-    if (videos.length > 0) {
-      setCurrentVideoIndex((prev) => (prev + 1) % videos.length);
-    }
-  };
-
-  const previousVideo = () => {
-    if (videos.length > 0) {
-      setCurrentVideoIndex((prev) => (prev - 1 + videos.length) % videos.length);
-    }
-  };
-
 
   const toggleAssignmentComplete = async (assignmentId: string, completed: boolean) => {
     if (isTeacherReadOnlyMode) {
@@ -775,19 +535,16 @@ const StudentPortal = () => {
               )}
 
               {activeTab === 'videos' && teacherTools && <VideoTools key={teacherTools.studentId} {...teacherTools} videos={videos} />}
-              {activeTab === 'videos' && (
-                <section className="portal-hero rounded-3xl p-4 sm:p-6" aria-label="Videos">
-                  {videos.length === 0 ? (
-                    <div className="py-10 text-center">
-                      <PlayIcon className="mx-auto mb-3 h-12 w-12 portal-hero-muted" aria-hidden="true" />
-                      <p>No videos yet.</p>
-                      <p className="mt-1 text-sm portal-hero-muted">Lesson videos from your teacher will show up here.</p>
-                    </div>
-                  ) : (
-                    <VideoPlayer videos={videos} currentIndex={currentVideoIndex} onVideoChange={setCurrentVideoIndex} />
-                  )}
-                </section>
-              )}
+              {activeTab === 'videos' &&
+                (videos.length === 0 ? (
+                  <section className="portal-card rounded-3xl px-5 py-10 text-center" aria-label="Videos">
+                    <PlayIcon className="mx-auto mb-3 h-12 w-12 portal-muted" aria-hidden="true" />
+                    <p className="portal-ink">No videos yet.</p>
+                    <p className="mt-1 text-sm portal-muted">Lesson videos from your teacher will show up here.</p>
+                  </section>
+                ) : (
+                  currentStudentId && <LessonVideos videos={videos} studentId={currentStudentId} viewingAsTeacher={isAdminMode} />
+                ))}
 
               {activeTab === 'schedule' && teacherTools && <AssignmentTools key={teacherTools.studentId} {...teacherTools} assignments={assignments} />}
               {activeTab === 'schedule' && (
