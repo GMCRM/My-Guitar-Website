@@ -397,7 +397,7 @@ export default function PracticeManagement() {
                       <p className="mt-1 text-sm text-red-700">That doesn&apos;t look like a YouTube link.</p>
                     )}
                     <p className="mt-1 text-xs text-gray-500">
-                      Students hear it through YouTube&apos;s player, shown small on the play-along screen, and it loops. Works with any video that allows embedding.
+                      Students only hear it: the video stays hidden behind an audio card, and it loops. Works with any video that allows embedding on other sites.
                     </p>
                   </div>
                 ) : (

@@ -70,7 +70,7 @@ export default function GuitarPractice({ userId }: Props) {
           host: 'https://www.youtube-nocookie.com',
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 0, rel: 0, playsinline: 1, modestbranding: 1 },
+          playerVars: { autoplay: 0, rel: 0, playsinline: 1, modestbranding: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
           events: {
             onReady: (e) => {
               ytReady.current = true;
@@ -227,13 +227,32 @@ export default function GuitarPractice({ userId }: Props) {
         </p>
         {selectedPattern?.name && <p className="mt-1 text-center text-sm portal-hero-muted">{selectedPattern.name}</p>}
 
-        {/* YouTube backing track: YouTube's player, kept small. */}
+        {/* YouTube backing track: the student only hears it. YouTube's player
+            sits underneath an audio card; the card lets taps through, so
+            tapping it plays or pauses the player directly (which phones like). */}
         <div className={ytId ? 'mt-5' : 'hidden'}>
-          <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl bg-black">
-            <div ref={ytHost} className="h-[200px] w-full [&>iframe]:h-full [&>iframe]:w-full" />
+          <div className="relative mx-auto h-[200px] w-full max-w-sm overflow-hidden rounded-2xl bg-black">
+            <div ref={ytHost} className="absolute inset-0 [&>iframe]:h-full [&>iframe]:w-full" aria-hidden="true" />
+            <div
+              className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#3d4a28] via-[#2f3a1f] to-[#1d2412] px-4 text-center"
+              data-testid="audio-card"
+            >
+              <span className="flex h-16 items-end gap-1.5" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span
+                    key={i}
+                    className={`w-2.5 origin-bottom rounded-full bg-[var(--portal-leaf)] ${isPlaying ? 'motion-safe:animate-[playing_0.9s_ease-in-out_infinite]' : ''}`}
+                    style={{ height: `${[55, 90, 70, 100, 60][i]}%`, animationDelay: `${i * 0.15}s`, transform: isPlaying ? undefined : 'scaleY(0.3)' }}
+                  />
+                ))}
+              </span>
+              <span className="max-w-full truncate text-base font-semibold portal-hero-text">{selectedTrack?.name}</span>
+              <span className="text-xs portal-hero-muted">
+                {ytError ? '' : isPlaying ? 'Playing · loops until you press Stop' : 'Backing track ready · tap here or press Play'}
+              </span>
+              {ytError && <span className="text-sm font-medium text-[#ffd8a8]">{ytError}</span>}
+            </div>
           </div>
-          <p className="mt-2 text-center text-xs portal-hero-muted">Backing track from YouTube · loops until you press Stop</p>
-          {ytError && <p className="mt-2 text-center text-sm font-medium text-[#ffd8a8]">{ytError}</p>}
         </div>
 
         <div className="mt-6">
