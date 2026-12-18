@@ -1,253 +1,97 @@
-'use client';
-
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { 
-  CalendarDaysIcon,
-  ClockIcon,
-  TagIcon,
-  ArrowLeftIcon,
-  ShareIcon,
-  HeartIcon
-} from '@heroicons/react/24/outline';
+import { notFound } from 'next/navigation';
+import { ArrowLeftIcon } from '@heroicons/react/24/outline';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
-import { supabase } from '@/lib/supabase';
+import PostBody from '@/components/blog/PostBody';
+import ShareButton from '@/components/blog/ShareButton';
+import { loadAllPosts, loadPost } from '@/lib/showcase';
+import { formatPostDate, readingMinutes } from '@/lib/posts';
 
-interface BlogPostPageProps {
-  params: {
-    id: string;
+export const revalidate = 300;
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Params) {
+  const { id } = await params;
+  const post = await loadPost(id);
+  if (!post) return { title: "Post not found | Chief's Music" };
+  return {
+    title: `${post.title} | Chief's Music`,
+    description: post.excerpt || undefined,
+    openGraph: { title: post.title, description: post.excerpt || undefined, images: post.imageUrl ? [post.imageUrl] : undefined },
   };
 }
 
-interface BlogPost {
-  id: string;
-  title: string;
-  excerpt: string;
-  content: string;
-  author: string;
-  created_at: string;
-  tags: string[];
-  image_url?: string;
-}
+export default async function BlogPostPage({ params }: Params) {
+  const { id } = await params;
+  const [post, all] = await Promise.all([loadPost(id), loadAllPosts()]);
+  if (!post) notFound();
 
-const BlogPostPage = ({ params }: BlogPostPageProps) => {
-  const [post, setPost] = useState<BlogPost | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchPost();
-  }, [params.id]);
-
-  const fetchPost = async () => {
-    try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('blog_posts')
-        .select('*')
-        .eq('id', params.id)
-        .single();
-
-      if (error) {
-        throw error;
-      }
-
-      setPost(data);
-    } catch (err) {
-      console.error('Error fetching post:', err);
-      setError('Failed to load blog post');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{backgroundColor: '#87AA6A'}}>
-        <div className="text-white text-lg">Loading article...</div>
-      </div>
-    );
-  }
-
-  if (error || !post) {
-    return (
-      <div className="min-h-screen" style={{backgroundColor: '#87AA6A'}}>
-        <Navigation />
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <h1 className="text-4xl font-bold text-white mb-4">
-              {error ? 'Error Loading Article' : 'Article Not Found'}
-            </h1>
-            <p className="text-white/80 mb-6">
-              {error || 'The blog post you\'re looking for doesn\'t exist.'}
-            </p>
-            <Link 
-              href="/blog" 
-              className="text-orange-200 hover:text-white transition-colors"
-            >
-              ← Back to Blog
-            </Link>
-          </div>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
+  const more = all.filter((p) => p.id !== post.id).slice(0, 2);
+  const meta = [formatPostDate(post.date), `${readingMinutes(post.content)} min read`, post.author ? `By ${post.author}` : '']
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <div className="min-h-screen" style={{backgroundColor: '#87AA6A'}}>
+    <>
       <Navigation />
-      
-      {/* Article Card */}
-      <article className="py-16" style={{backgroundColor: '#87AA6A'}}>
-        <div className="mx-auto max-w-4xl px-6 lg:px-8">
-          {/* Back Link - Outside card */}
-          <Link 
-            href="/blog"
-            className="inline-flex items-center text-white hover:text-orange-200 transition-colors mb-8"
-          >
-            <ArrowLeftIcon className="w-4 h-4 mr-2" />
-            Back to Blog
-          </Link>
+      <main className="bg-[#f6f1e7] text-[#2b1d14]">
+        <article className="px-5 pb-16 pt-10 sm:px-10 lg:pt-16">
+          <div className="mx-auto max-w-2xl">
+            <Link href="/blog" className="inline-flex min-h-11 items-center gap-2 text-base font-semibold text-[#8a4a12] hover:underline">
+              <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
+              All posts
+            </Link>
 
-          {/* Main Article Card */}
-          <div className="bg-white/10 backdrop-blur-sm rounded-2xl overflow-hidden shadow-xl">
-            {/* Card Header */}
-            <div className="p-8 pb-0">
-              {/* Article Meta */}
-              <div className="flex items-center space-x-4 text-sm text-white text-opacity-70 mb-6">
-                <span className="flex items-center">
-                  <CalendarDaysIcon className="w-4 h-4 mr-1" />
-                  {new Date(post.created_at).toLocaleDateString('en-US', { 
-                    year: 'numeric', 
-                    month: 'long', 
-                    day: 'numeric' 
-                  })}
-                </span>
-                <span className="flex items-center">
-                  <ClockIcon className="w-4 h-4 mr-1" />
-                  5 min read
-                </span>
-                <span>By {post.author}</span>
-              </div>
-
-              {/* Title */}
-              <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8 }}
-                className="text-4xl sm:text-5xl font-bold text-white mb-6 font-serif"
-              >
-                {post.title}
-              </motion.h1>
-
-              {/* Tags */}
-              <div className="flex flex-wrap gap-2 mb-8">
-                {post.tags.map((tag: string) => (
-                  <span 
-                    key={tag}
-                    className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium text-white"
-                    style={{backgroundColor: '#BC6A1B'}}
-                  >
-                    <TagIcon className="w-3 h-3 mr-1" />
+            <p className="mt-8 text-sm text-[#6b5a4a]">{meta}</p>
+            <h1 className="mt-3 font-serif text-4xl font-semibold leading-tight sm:text-5xl">{post.title}</h1>
+            {post.excerpt && <p className="mt-5 text-xl leading-relaxed text-[#4a3b2f]">{post.excerpt}</p>}
+            {post.tags.length > 0 && (
+              <ul className="mt-6 flex flex-wrap gap-2">
+                {post.tags.map((tag) => (
+                  <li key={tag} className="rounded-full border border-[#d8ccb6] px-3 py-1 text-sm text-[#4a3b2f]">
                     {tag}
-                  </span>
+                  </li>
                 ))}
-              </div>
-            </div>
-
-            {/* Featured Image */}
-            {post.image_url ? (
-              <div className="aspect-[2/1] overflow-hidden">
-                <img 
-                  src={post.image_url} 
-                  alt={post.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            ) : (
-              <div className="aspect-[2/1] flex items-center justify-center text-8xl" style={{backgroundColor: 'rgba(188, 106, 27, 0.3)'}}>
-                🎸
-              </div>
+              </ul>
             )}
+          </div>
 
-            {/* Article Content */}
-            <div className="p-8">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.2 }}
-                className="prose prose-lg prose-invert max-w-none"
-                style={{
-                  '--tw-prose-body': 'rgb(255 255 255 / 0.95)',
-                  '--tw-prose-headings': 'rgb(255 255 255)',
-                  '--tw-prose-links': 'rgb(251 146 60)',
-                  '--tw-prose-bold': 'rgb(255 255 255)',
-                  '--tw-prose-quotes': 'rgb(255 255 255 / 0.9)',
-                  '--tw-prose-quote-borders': 'rgb(188 106 27)',
-                  '--tw-prose-code': 'rgb(255 255 255)',
-                } as React.CSSProperties}
-              >
-                <div 
-                  dangerouslySetInnerHTML={{ __html: post.content.replace(/\n/g, '<br />') }}
-                  className="whitespace-pre-line"
-                />
-              </motion.div>
+          {post.imageUrl && (
+            <div className="mx-auto mt-10 max-w-4xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={post.imageUrl} alt="" className="max-h-[70vh] w-full rounded-2xl object-cover" />
             </div>
+          )}
 
-            {/* Article Footer */}
-            <div className="px-8 pb-8">
-              <div className="flex items-center justify-between border-t border-white/20 pt-6">
-                <div className="flex items-center space-x-4">
-                  <button className="flex items-center space-x-2 text-white hover:text-orange-200 transition-colors">
-                    <HeartIcon className="w-5 h-5" />
-                    <span>Like this article</span>
-                  </button>
-                  <button className="flex items-center space-x-2 text-white hover:text-orange-200 transition-colors">
-                    <ShareIcon className="w-5 h-5" />
-                    <span>Share</span>
-                  </button>
-                </div>
-                
-                <div className="text-white text-opacity-70 text-sm">
-                  Published by {post.author}
-                </div>
-              </div>
+          <div className="mx-auto mt-10 max-w-2xl">
+            <PostBody content={post.content} />
+            <div className="mt-14 border-t border-[#e4dccb] pt-8">
+              <ShareButton title={post.title} />
             </div>
           </div>
-        </div>
-      </article>
+        </article>
 
-      {/* Newsletter Signup */}
-      <section className="py-16" style={{backgroundColor: '#66732C'}}>
-        <div className="mx-auto max-w-4xl px-6 lg:px-8 text-center">
-          <h3 className="text-2xl font-bold text-white mb-4">
-            Enjoyed this article?
-          </h3>
-          <p className="text-white text-opacity-80 mb-8">
-            Subscribe to get notified when I publish new insights about guitar technique and musical expression.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 max-w-md mx-auto">
-            <input
-              type="email"
-              placeholder="Enter your email"
-              className="flex-1 px-4 py-3 rounded-lg bg-white bg-opacity-10 border border-white border-opacity-20 text-white placeholder-white placeholder-opacity-60 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent"
-            />
-            <button
-              className="px-6 py-3 text-sm font-semibold text-white rounded-lg transition-all hover-lift"
-              style={{backgroundColor: '#BC6A1B'}}
-            >
-              Subscribe
-            </button>
-          </div>
-        </div>
-      </section>
-
+        {more.length > 0 && (
+          <section className="border-t border-[#e4dccb] px-5 py-16 sm:px-10">
+            <div className="mx-auto max-w-2xl">
+              <h2 className="font-serif text-3xl font-semibold">More from the blog</h2>
+              <ul className="mt-6 divide-y divide-[#e4dccb]">
+                {more.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/blog/${p.id}`} className="group block py-5">
+                      <p className="text-sm text-[#6b5a4a]">{formatPostDate(p.date)}</p>
+                      <h3 className="mt-1 text-xl font-semibold group-hover:text-[#8a4a12]">{p.title}</h3>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+      </main>
       <Footer />
-    </div>
+    </>
   );
-};
-
-export default BlogPostPage;
+}

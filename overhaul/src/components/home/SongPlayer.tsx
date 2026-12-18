@@ -10,6 +10,8 @@ interface PlayerState {
   playing: boolean;
   /** Plays the song, or pauses it if it's already playing. */
   toggle: (song: Song) => void;
+  /** Pauses whatever is playing (e.g. when a video starts). */
+  pause: () => void;
 }
 
 const PlayerContext = createContext<PlayerState | null>(null);
@@ -42,6 +44,8 @@ export function SongPlayerProvider({ songs, children }: { songs: Song[]; childre
     },
     [current]
   );
+
+  const pause = useCallback(() => audio.current?.pause(), []);
 
   const playNext = () => {
     if (!current) return;
@@ -77,7 +81,7 @@ export function SongPlayerProvider({ songs, children }: { songs: Song[]; childre
     Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
 
   return (
-    <PlayerContext.Provider value={{ songs, current, playing, toggle }}>
+    <PlayerContext.Provider value={{ songs, current, playing, toggle, pause }}>
       {children}
       <audio ref={audio} preload="none" onEnded={playNext} />
 
