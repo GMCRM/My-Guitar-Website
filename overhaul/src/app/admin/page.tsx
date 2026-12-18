@@ -2,7 +2,7 @@
 
 import { apiFetch } from '@/lib/apiFetch';
 import MaterialUploader from '@/components/admin/MaterialUploader';
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -27,7 +27,8 @@ import {
   EyeSlashIcon,
   ChartBarIcon,
   ChevronUpIcon,
-  ChevronDownIcon
+  ChevronDownIcon,
+  MagnifyingGlassIcon
 } from '@heroicons/react/24/outline';
 import AdminAuth from '@/components/admin/AdminAuth';
 import Navigation from '@/components/Navigation';
@@ -126,6 +127,10 @@ const AdminDashboardContent = () => {
   // Students State
   const [students, setStudents] = useState<any[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<string>('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [showCreateStudent, setShowCreateStudent] = useState(false);
+  const studentRosterRef = useRef<HTMLDivElement>(null);
+  const studentWorkspaceRef = useRef<HTMLDivElement>(null);
   const [studentMaterials, setStudentMaterials] = useState<any[]>([]);
   const [studentAssignments, setStudentAssignments] = useState<any[]>([]);
   const [studentVideos, setStudentVideos] = useState<any[]>([]);
@@ -729,25 +734,27 @@ const AdminDashboardContent = () => {
         const classTotalIncluded = new Map<string, boolean>();
         const classTotalVisible = new Map<string, boolean>();
 
-        for (const student of studentsList) {
-          try {
-            const optInResponse = await apiFetch(`/api/student/settings?studentId=${student.id}`);
-            if (optInResponse.ok) {
-              const optInData = await optInResponse.json();
-              leaderboardOptIns.set(student.id, optInData.leaderboard_opt_in || false);
-              analyticsOptIns.set(student.id, optInData.analytics_opt_in || false);
-              classTotalIncluded.set(student.id, optInData.class_total_included || false);
-              classTotalVisible.set(student.id, optInData.class_total_visible || false);
-              console.log(`Student ${student.id} leaderboard opt-in:`, optInData.leaderboard_opt_in, 'analytics opt-in:', optInData.analytics_opt_in);
+        // Fetch every student's settings at once rather than one after another.
+        await Promise.all(
+          studentsList.map(async (student: any) => {
+            try {
+              const optInResponse = await apiFetch(`/api/student/settings?studentId=${student.id}`);
+              if (optInResponse.ok) {
+                const optInData = await optInResponse.json();
+                leaderboardOptIns.set(student.id, optInData.leaderboard_opt_in || false);
+                analyticsOptIns.set(student.id, optInData.analytics_opt_in || false);
+                classTotalIncluded.set(student.id, optInData.class_total_included || false);
+                classTotalVisible.set(student.id, optInData.class_total_visible || false);
+              }
+            } catch (err) {
+              console.error(`Error loading opt-in for student ${student.id}:`, err);
+              leaderboardOptIns.set(student.id, false);
+              analyticsOptIns.set(student.id, false);
+              classTotalIncluded.set(student.id, false);
+              classTotalVisible.set(student.id, false);
             }
-          } catch (err) {
-            console.error(`Error loading opt-in for student ${student.id}:`, err);
-            leaderboardOptIns.set(student.id, false);
-            analyticsOptIns.set(student.id, false);
-            classTotalIncluded.set(student.id, false);
-            classTotalVisible.set(student.id, false);
-          }
-        }
+          })
+        );
 
         console.log('Total leaderboard opt-ins loaded:', leaderboardOptIns.size);
         console.log('Total analytics opt-ins loaded:', analyticsOptIns.size);
@@ -2012,6 +2019,8 @@ const AdminDashboardContent = () => {
     });
   };
 
+  const selectedStudentRecord = students.find((student) => student.id === selectedStudent);
+
   const getStudentDisplayName = (student: any) => {
     const firstName = student.user_metadata?.first_name || student.first_name || '';
     const lastName = student.user_metadata?.last_name || student.last_name || '';
@@ -2863,11 +2872,21 @@ const AdminDashboardContent = () => {
                 {/* Create New Student */}
                 {canManageStudents && (
                 <div className="admin-card mb-6">
-                  <h3 className="admin-card-title">
-                    <UserGroupIcon className="h-5 w-5" />
-                    Create New Student
-                  </h3>
-                  
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateStudent((open) => !open)}
+                    aria-expanded={showCreateStudent}
+                    className="flex w-full items-center justify-between gap-3 text-left"
+                  >
+                    <span className="admin-card-title !mb-0">
+                      <PlusIcon className="h-5 w-5" />
+                      Add a student
+                    </span>
+                    {showCreateStudent ? <ChevronUpIcon className="h-5 w-5 text-gray-500" /> : <ChevronDownIcon className="h-5 w-5 text-gray-500" />}
+                  </button>
+
+                  {showCreateStudent && (
+                  <div className="mt-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2 md:col-span-1">
                       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -2935,6 +2954,8 @@ const AdminDashboardContent = () => {
                       {creatingStudent ? 'Creating Student...' : 'Create Student Account'}
                     </button>
                   </div>
+                  </div>
+                  )}
                 </div>
                 )}
 
@@ -2967,51 +2988,135 @@ const AdminDashboardContent = () => {
                   </div>
                 </div>
 
-                {/* Students List */}
-                <div className="admin-card mb-6">
-                  <h3 className="admin-card-title">
-                    <UserGroupIcon className="h-5 w-5" />
-                    {isSuperAdmin ? `All Students (${students.length})` : `Assigned Students (${students.length})`}
-                  </h3>
+                {/* Students: a short, searchable list. Pick one to manage below. */}
+                <div ref={studentRosterRef} className="admin-card mb-6 scroll-mt-24">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="admin-card-title !mb-0">
+                      <UserGroupIcon className="h-5 w-5" />
+                      {isSuperAdmin ? `All Students (${students.length})` : `Assigned Students (${students.length})`}
+                    </h3>
+                  </div>
 
                   {students.length === 0 ? (
-                    <p className="admin-empty">No accessible students found.</p>
+                    <p className="admin-empty mt-4">No accessible students found.</p>
                   ) : (
-                    <div className="space-y-3">
-                      {students.map((student) => {
-                        const isOwnProfile = student.id === currentUserId;
-                        const canEditStudentProfile = isOwnProfile || canManageStudents;
-                        const canDeleteStudentProfile = canManageStudents && !isOwnProfile;
-
+                    <>
+                      {students.length > 6 && (
+                        <label className="relative mt-4 block">
+                          <span className="sr-only">Find a student</span>
+                          <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={studentSearch}
+                            onChange={(e) => setStudentSearch(e.target.value)}
+                            placeholder="Find a student by name or email"
+                            className="w-full admin-input !pl-9"
+                          />
+                        </label>
+                      )}
+                      {(() => {
+                        const query = studentSearch.trim().toLowerCase();
+                        const shown = students
+                          .filter((student) =>
+                            !query ||
+                            getStudentDisplayName(student).toLowerCase().includes(query) ||
+                            String(student.email || '').toLowerCase().includes(query)
+                          )
+                          .sort((a, b) => getStudentDisplayName(a).localeCompare(getStudentDisplayName(b)));
+                        if (shown.length === 0) {
+                          return <p className="admin-empty mt-4">No students match &ldquo;{studentSearch}&rdquo;.</p>;
+                        }
                         return (
-                        <div
-                          key={student.id}
-                          className="p-3 bg-gray-50 rounded-lg border border-gray-200"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div className="flex-1">
-                              <h4 className="text-gray-800 font-medium">{getStudentDisplayName(student)}</h4>
-                              <div className="text-sm text-gray-600">
-                                {student.user_metadata?.first_name && student.user_metadata?.last_name ? (
-                                  <span>{student.user_metadata.first_name} {student.user_metadata.last_name}</span>
-                                ) : (
-                                  <span className="text-gray-400 italic">No name provided</span>
-                                )}
-                                <span className="mx-2">•</span>
-                                <span>Joined: {new Date(student.created_at).toLocaleDateString()}</span>
-                              </div>
+                          <ul className="mt-4 max-h-[22rem] divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200">
+                            {shown.map((student) => {
+                              const isSelected = selectedStudent === student.id;
+                              return (
+                                <li key={student.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedStudent(student.id);
+                                      requestAnimationFrame(() =>
+                                        studentWorkspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                                      );
+                                    }}
+                                    aria-current={isSelected ? 'true' : undefined}
+                                    className={`flex w-full items-center gap-3 px-3 py-2.5 text-left ${isSelected ? 'bg-amber-50' : 'hover:bg-gray-50'}`}
+                                  >
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate font-medium text-gray-900">{getStudentDisplayName(student)}</span>
+                                      {student.email && <span className="block truncate text-sm text-gray-500">{student.email}</span>}
+                                    </span>
+                                    <span className={`shrink-0 text-sm font-semibold ${isSelected ? 'text-amber-800' : 'text-gray-600'}`}>
+                                      {isSelected ? 'Selected' : 'Manage'}
+                                    </span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        );
+                      })()}
+                    </>
+                  )}
+                </div>
+
+                {selectedStudent && selectedStudentRecord && (() => {
+                  const isOwnProfile = selectedStudentRecord.id === currentUserId;
+                  const canEditStudentProfile = isOwnProfile || canManageStudents;
+                  const canDeleteStudentProfile = canManageStudents && !isOwnProfile;
+                  return (
+                  <div ref={studentWorkspaceRef} className="grid grid-cols-1 lg:grid-cols-3 gap-6 scroll-mt-24">
+                    {/* The selected student: who, their settings, edit/delete */}
+                    <div className="admin-card lg:col-span-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-xl font-semibold text-gray-900">{getStudentDisplayName(selectedStudentRecord)}</h3>
+                          <p className="text-sm text-gray-600">
+                            {selectedStudentRecord.email && <span>{selectedStudentRecord.email} · </span>}
+                            Joined {new Date(selectedStudentRecord.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => studentRosterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                          >
+                            Change student
+                          </button>
+                          <button
+                            onClick={() => startEditStudent(selectedStudentRecord)}
+                            aria-label={`Edit ${getStudentDisplayName(selectedStudentRecord)}`}
+                            title="Edit"
+                            disabled={!canEditStudentProfile}
+                            className="admin-icon-btn"
+                          >
+                            <PencilIcon className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => deleteStudent(selectedStudentRecord)}
+                            aria-label={`Delete ${getStudentDisplayName(selectedStudentRecord)}`}
+                            title="Delete"
+                            disabled={!canDeleteStudentProfile}
+                            className="admin-icon-btn admin-icon-btn-danger"
+                          >
+                            <TrashIcon className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
                               <div className="admin-check-grid">
                               {/* Leaderboard Opt-In Checkbox */}
                               <label className="admin-check">
                                 <input
                                   type="checkbox"
-                                  checked={studentOptIns.get(student.id) || false}
-                                  onChange={() => toggleLeaderboardOptIn(student.id, studentOptIns.get(student.id) || false)}
+                                  checked={studentOptIns.get(selectedStudentRecord.id) || false}
+                                  onChange={() => toggleLeaderboardOptIn(selectedStudentRecord.id, studentOptIns.get(selectedStudentRecord.id) || false)}
                                   disabled={!canEditStudentProfile}
                                   className="h-4 w-4 rounded border-gray-300"
                                 />
                                 <span className="text-gray-700">
-                                  {studentOptIns.get(student.id) ? (
+                                  {studentOptIns.get(selectedStudentRecord.id) ? (
                                     <span className="font-medium">Leaderboard enabled</span>
                                   ) : (
                                     <span>Enable leaderboard</span>
@@ -3022,13 +3127,13 @@ const AdminDashboardContent = () => {
                               <label className="admin-check">
                                 <input
                                   type="checkbox"
-                                  checked={studentAnalyticsOptIns.get(student.id) || false}
-                                  onChange={() => toggleAnalyticsOptIn(student.id, studentAnalyticsOptIns.get(student.id) || false)}
+                                  checked={studentAnalyticsOptIns.get(selectedStudentRecord.id) || false}
+                                  onChange={() => toggleAnalyticsOptIn(selectedStudentRecord.id, studentAnalyticsOptIns.get(selectedStudentRecord.id) || false)}
                                   disabled={!canEditStudentProfile}
                                   className="h-4 w-4 rounded border-gray-300"
                                 />
                                 <span className="text-gray-700">
-                                  {studentAnalyticsOptIns.get(student.id) ? (
+                                  {studentAnalyticsOptIns.get(selectedStudentRecord.id) ? (
                                     <span className="font-medium">Analytics enabled</span>
                                   ) : (
                                     <span>Enable analytics</span>
@@ -3039,13 +3144,13 @@ const AdminDashboardContent = () => {
                               <label className="admin-check">
                                 <input
                                   type="checkbox"
-                                  checked={studentClassTotalIncluded.get(student.id) || false}
-                                  onChange={() => toggleClassTotalIncluded(student.id, studentClassTotalIncluded.get(student.id) || false)}
+                                  checked={studentClassTotalIncluded.get(selectedStudentRecord.id) || false}
+                                  onChange={() => toggleClassTotalIncluded(selectedStudentRecord.id, studentClassTotalIncluded.get(selectedStudentRecord.id) || false)}
                                   disabled={!canEditStudentProfile}
                                   className="h-4 w-4 rounded border-gray-300"
                                 />
                                 <span className="text-gray-700">
-                                  {studentClassTotalIncluded.get(student.id) ? (
+                                  {studentClassTotalIncluded.get(selectedStudentRecord.id) ? (
                                     <span className="font-medium">Counts toward class total</span>
                                   ) : (
                                     <span>Include in class total</span>
@@ -3056,13 +3161,13 @@ const AdminDashboardContent = () => {
                               <label className="admin-check">
                                 <input
                                   type="checkbox"
-                                  checked={studentClassTotalVisible.get(student.id) || false}
-                                  onChange={() => toggleClassTotalVisible(student.id, studentClassTotalVisible.get(student.id) || false)}
+                                  checked={studentClassTotalVisible.get(selectedStudentRecord.id) || false}
+                                  onChange={() => toggleClassTotalVisible(selectedStudentRecord.id, studentClassTotalVisible.get(selectedStudentRecord.id) || false)}
                                   disabled={!canEditStudentProfile}
                                   className="h-4 w-4 rounded border-gray-300"
                                 />
                                 <span className="text-gray-700">
-                                  {studentClassTotalVisible.get(student.id) ? (
+                                  {studentClassTotalVisible.get(selectedStudentRecord.id) ? (
                                     <span className="font-medium">Can view class total</span>
                                   ) : (
                                     <span>Allow viewing class total</span>
@@ -3070,61 +3175,8 @@ const AdminDashboardContent = () => {
                                 </span>
                               </label>
                               </div>
-                            </div>
-                            <div className="flex items-center justify-between sm:justify-end gap-2">
-                              <button
-                                onClick={() => setSelectedStudent(student.id)}
-                                className={`admin-btn admin-btn-sm flex-1 sm:flex-none ${selectedStudent === student.id ? 'admin-btn-selected' : 'admin-btn-secondary'}`}
-                              >
-                                {selectedStudent === student.id ? 'Selected' : 'Manage'}
-                              </button>
-                              <button
-                                onClick={() => startEditStudent(student)}
-                                aria-label={`Edit ${getStudentDisplayName(student)}`}
-                                title="Edit"
-                                disabled={!canEditStudentProfile}
-                                className="admin-icon-btn"
-                              >
-                                <PencilIcon className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => deleteStudent(student)}
-                                aria-label={`Delete ${getStudentDisplayName(student)}`}
-                                title="Delete"
-                                disabled={!canDeleteStudentProfile}
-                                className="admin-icon-btn admin-icon-btn-danger"
-                              >
-                                <TrashIcon className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )})}
                     </div>
-                  )}
-                </div>
 
-                {/* Student Selection (Keep for backward compatibility) */}
-                <div className="admin-card mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Select Student for Materials/Assignments Management
-                  </label>
-                  <select
-                    value={selectedStudent}
-                    onChange={(e) => setSelectedStudent(e.target.value)}
-                    className="w-full admin-input"
-                  >
-                    <option value="">Choose a student...</option>
-                    {students.map((student) => (
-                      <option key={student.id} value={student.id}>
-                        {getStudentDisplayName(student)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {selectedStudent && (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Practice Config Section */}
                     <div className="admin-card lg:col-span-3">
                       <h3 className="admin-card-title">
@@ -3359,7 +3411,8 @@ const AdminDashboardContent = () => {
                       </div>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 
