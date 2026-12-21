@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import SongList from '@/components/home/SongList';
 import { SongPlayerProvider } from '@/components/home/SongPlayer';
 import PerformanceGallery from '@/components/music/PerformanceGallery';
 import PlayAllButton from '@/components/music/PlayAllButton';
+import ArrowRelay from '@/components/motion/ArrowRelay';
 import { loadPerformances, loadSongs } from '@/lib/showcase';
 
 export const revalidate = 300;
@@ -36,7 +36,7 @@ export default async function MusicPage() {
               {performances.length > 0 && (
                 <a
                   href="#performances"
-                  className="inline-flex min-h-12 items-center rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9]"
+                  className="square-fill inline-flex min-h-12 items-center rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9]"
                 >
                   Watch performances
                 </a>
@@ -76,10 +76,10 @@ export default async function MusicPage() {
                 href={YOUTUBE_CHANNEL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9]"
+                className="relay inline-flex min-h-12 items-center gap-2 rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9]"
               >
                 YouTube channel
-                <ArrowTopRightOnSquareIcon className="h-4 w-4" aria-hidden="true" />
+                <ArrowRelay direction="out" />
               </a>
             </div>
           </div>

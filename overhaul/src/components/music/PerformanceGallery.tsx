@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ForwardIcon, PlayIcon } from '@heroicons/react/24/solid';
 import type { Performance } from '@/lib/showcase';
 import { useSongPlayer } from '@/components/home/SongPlayer';
+import { tiltHandlers } from '@/lib/tilt';
 import { loadYouTubeApi, type YouTubePlayer } from '@/lib/youtube';
 
 /**
@@ -263,10 +264,11 @@ export default function PerformanceGallery({ performances }: { performances: Per
                     type="button"
                     onClick={() => playFrom(i, true)}
                     aria-current={isCurrent ? 'true' : undefined}
-                    className="group block w-full text-left"
+                    className="tilt group block w-full text-left"
+                    {...tiltHandlers}
                   >
                     <span
-                      className={`relative block aspect-video overflow-hidden rounded-xl bg-black ring-2 ring-offset-2 ring-offset-[#1f1612] ${
+                      className={`tilt-card relative block aspect-video overflow-hidden rounded-xl bg-black ring-2 ring-offset-2 ring-offset-[#1f1612] ${
                         isCurrent ? 'ring-[#d9a066]' : 'ring-transparent group-hover:ring-[#f3ead9]/40'
                       }`}
                     >

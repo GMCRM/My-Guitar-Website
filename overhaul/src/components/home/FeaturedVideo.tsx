@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { PlayIcon } from '@heroicons/react/24/solid';
+import ArrowRelay from '@/components/motion/ArrowRelay';
 import type { Performance } from '@/lib/showcase';
 
 /**
@@ -48,8 +49,9 @@ export default function FeaturedVideo({ performance, total }: { performance: Per
         <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4">
           <h2 className="font-serif text-3xl font-semibold sm:text-4xl">{performance.title}</h2>
           {total > 1 && (
-            <Link href="/music" className="text-base font-semibold text-[#d9a066] underline-offset-4 hover:underline">
+            <Link href="/music" className="relay inline-flex items-center gap-1.5 text-base font-semibold text-[#d9a066] underline-offset-4 hover:underline">
               All {total} performances
+              <ArrowRelay />
             </Link>
           )}
         </div>

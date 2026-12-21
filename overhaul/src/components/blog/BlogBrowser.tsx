@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import ArrowRelay from '@/components/motion/ArrowRelay';
+import HopGroup from '@/components/motion/HopGroup';
 import { formatPostDate, readingMinutes, type Post } from '@/lib/posts';
 
 /** Search and tag filter over the posts, newest first, with the newest shown larger. */
@@ -44,7 +46,11 @@ export default function BlogBrowser({ posts }: { posts: Post[] }) {
             />
           </label>
           {tags.length > 0 && (
-            <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0">
+            <HopGroup
+              activeKey={tag ?? ''}
+              pillClassName="rounded-full bg-[#2b1d14]"
+              className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0"
+            >
               {[null, ...tags].map((name) => {
                 const active = tag === name;
                 return (
@@ -53,15 +59,16 @@ export default function BlogBrowser({ posts }: { posts: Post[] }) {
                     type="button"
                     onClick={() => setTag(name)}
                     aria-pressed={active}
+                    data-hop-active={active}
                     className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${
                       active ? 'bg-[#2b1d14] text-[#f6f1e7]' : 'border border-[#d8ccb6] text-[#4a3b2f] hover:border-[#2b1d14]'
                     }`}
                   >
-                    {name ?? 'All'}
+                    <span className="hop-content">{name ?? 'All'}</span>
                   </button>
                 );
               })}
-            </div>
+            </HopGroup>
           )}
         </div>
       )}
@@ -73,7 +80,7 @@ export default function BlogBrowser({ posts }: { posts: Post[] }) {
       )}
 
       {lead && (
-        <Link href={`/blog/${lead.id}`} className="group mt-12 grid gap-6 md:grid-cols-2 md:items-center md:gap-10">
+        <Link href={`/blog/${lead.id}`} className="group relay mt-12 grid gap-6 md:grid-cols-2 md:items-center md:gap-10">
           {lead.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={lead.imageUrl} alt="" className="aspect-[4/3] w-full rounded-2xl object-cover" />
@@ -82,7 +89,10 @@ export default function BlogBrowser({ posts }: { posts: Post[] }) {
             <PostMeta post={lead} />
             <h2 className="mt-3 font-serif text-3xl font-semibold leading-tight group-hover:text-[#8a4a12] sm:text-4xl">{lead.title}</h2>
             {lead.excerpt && <p className="mt-3 text-lg leading-relaxed text-[#4a3b2f]">{lead.excerpt}</p>}
-            <span className="mt-4 inline-block text-base font-semibold text-[#8a4a12]">Read the post</span>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-base font-semibold text-[#8a4a12]">
+              Read the post
+              <ArrowRelay />
+            </span>
           </div>
         </Link>
       )}

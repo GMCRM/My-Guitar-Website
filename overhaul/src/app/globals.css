@@ -230,3 +230,73 @@ textarea:focus-visible {
 .tuner-needle[data-state="near"] { background-color: #c98a2b; }
 .tuner-needle[data-state="in"] { background-color: #4f7a2a; }
 @media (prefers-reduced-motion: reduce) { .tuner-needle { transition: background-color 150ms ease; } }
+
+/* ---------- Micro-interactions ----------
+   Hover effects only run with a real pointer; keyboard focus gets the same cue. */
+
+/* Selection hop: one highlight slides between choices (HopGroup). */
+.hop-group { position: relative; isolation: isolate; }
+.hop-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.4, 1), width 0.28s ease, height 0.28s ease;
+}
+.hop-content { position: relative; z-index: 1; }
+.hop-group[data-hop-ready] [data-hop-active="true"] { background-color: transparent; }
+
+/* Arrow relay: the arrow leaves as a copy arrives (ArrowRelay). */
+.relay-arrow { position: relative; display: inline-block; flex-shrink: 0; width: 1em; height: 1em; overflow: hidden; }
+.relay-arrow > svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
+.relay-arrow { --relay-x: 110%; --relay-y: 0%; }
+.relay-arrow[data-direction="out"] { --relay-y: -110%; }
+.relay-arriving { transform: translate(calc(var(--relay-x) * -1), calc(var(--relay-y) * -1)); }
+@media (prefers-reduced-motion: no-preference) {
+  .relay:focus-visible .relay-leaving { transform: translate(var(--relay-x), var(--relay-y)); }
+  .relay:focus-visible .relay-arriving { transform: none; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .relay:hover .relay-leaving { transform: translate(var(--relay-x), var(--relay-y)); }
+  .relay:hover .relay-arriving { transform: none; }
+}
+
+/* Square fill: cream rises to fill an outlined button on a dark section. */
+.square-fill { position: relative; isolation: isolate; overflow: hidden; transition: color 0.22s ease; }
+.square-fill::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background-color: #f3ead9;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.22s ease-out;
+}
+.square-fill:focus-visible { color: #1f1612; }
+.square-fill:focus-visible::before { transform: none; }
+@media (hover: hover) and (pointer: fine) {
+  .square-fill:hover { color: #1f1612; }
+  .square-fill:hover::before { transform: none; }
+}
+
+/* Lift and tilt: a thumbnail rises and leans toward the mouse (lib/tilt.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  .tilt-card { transition: transform 0.2s ease-out, box-shadow 0.2s ease-out; }
+  .tilt:focus-visible .tilt-card { transform: translateY(-4px); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tilt:hover .tilt-card {
+    transform: perspective(700px) translateY(-4px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* To Sent: the label rolls from Send to Sending to a drawn check. */
+.send-label { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: transform 0.25s ease, opacity 0.2s ease; }
+.send-label[data-place="before"] { transform: translateY(70%); opacity: 0; }
+.send-label[data-place="after"] { transform: translateY(-70%); opacity: 0; }
+.send-check { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.send-label[data-place="now"] .send-check { stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s ease-out 0.12s; }

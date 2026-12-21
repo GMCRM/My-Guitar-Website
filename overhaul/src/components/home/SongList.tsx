@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { ChevronDownIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/solid';
 import { gsap, useGSAP, prefersReducedMotion } from '@/lib/motion';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import PenUnderline from '@/components/motion/PenUnderline';
 import { useSongPlayer } from './SongPlayer';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -39,7 +40,9 @@ export default function SongList() {
   return (
     <section ref={scope} id="songs" className="bg-[#f6f1e7] px-5 py-14 text-[#2b1d14] sm:px-10 lg:px-16 lg:py-20">
       <div className="mx-auto max-w-5xl">
-        <h2 className="font-serif text-4xl font-semibold sm:text-5xl">Original songs</h2>
+        <h2 className="font-serif text-4xl font-semibold sm:text-5xl">
+          Original <PenUnderline>songs</PenUnderline>
+        </h2>
         <p className="mt-3 max-w-xl text-lg text-[#6b5a4a]">
           I&apos;ve written 25 songs, chords and lyrics. Here {songs.length === 1 ? 'is one' : `are ${songs.length}`} of them.
         </p>

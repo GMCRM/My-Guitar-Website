@@ -67,7 +67,7 @@ export default function HomeHero({ hasVideo }: { hasVideo: boolean }) {
               href="#performance"
               className={`inline-flex min-h-12 items-center rounded-full px-6 text-base font-semibold ${
                 first
-                  ? 'border border-[#f3ead9]/40 text-[#f3ead9] hover:border-[#f3ead9]'
+                  ? 'square-fill border border-[#f3ead9]/40 text-[#f3ead9] hover:border-[#f3ead9]'
                   : 'bg-[#f3ead9] text-[#1f1612] hover:bg-white'
               }`}
             >

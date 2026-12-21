@@ -25,6 +25,7 @@ import {
   StopIcon
 } from '@heroicons/react/24/outline';
 import Navigation from '@/components/Navigation';
+import HopGroup from '@/components/motion/HopGroup';
 import GuitarPractice from '@/components/portal/GuitarPractice';
 import GuitarLeaderboard from '@/components/portal/GuitarLeaderboard';
 import ClassTotalPractice from '@/components/portal/ClassTotalPractice';
@@ -504,21 +505,28 @@ const StudentPortal = () => {
             <>
               {/* Tab Navigation: every tool visible at once. A 3x2 grid of tiles on
                   phones (a scrolling row hid the last three), one row on wider screens. */}
-              <div role="tablist" aria-label="Portal sections" className="mb-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-1">
+              <HopGroup
+                role="tablist"
+                aria-label="Portal sections"
+                activeKey={activeTab}
+                pillClassName="rounded-2xl bg-[var(--portal-forest)] sm:rounded-full"
+                className="mb-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-1"
+              >
                 {PORTAL_TABS.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     role="tab"
                     aria-selected={activeTab === tab.id}
+                    data-hop-active={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className="portal-tab portal-tab-tile flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[13px] font-semibold leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-base"
                   >
-                    <tab.icon className="h-6 w-6 sm:h-5 sm:w-5" aria-hidden="true" />
-                    {tab.label}
+                    <tab.icon className="hop-content h-6 w-6 sm:h-5 sm:w-5" aria-hidden="true" />
+                    <span className="hop-content">{tab.label}</span>
                   </button>
                 ))}
-              </div>
+              </HopGroup>
 
               {/* Tab Content */}
               {activeTab === 'materials' && teacherTools && <MaterialTools key={teacherTools.studentId} {...teacherTools} materials={materials} />}

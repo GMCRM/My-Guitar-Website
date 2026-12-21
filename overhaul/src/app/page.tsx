@@ -6,6 +6,7 @@ import SongList from '@/components/home/SongList';
 import FeaturedVideo from '@/components/home/FeaturedVideo';
 import StoryTimeline from '@/components/home/StoryTimeline';
 import StudentsLink from '@/components/home/StudentsLink';
+import ArrowRelay from '@/components/motion/ArrowRelay';
 import { SongPlayerProvider } from '@/components/home/SongPlayer';
 import { loadLatestPosts, loadPerformances, loadSongs } from '@/lib/showcase';
 
@@ -49,8 +50,9 @@ export default async function HomePage() {
             <div className="mx-auto max-w-5xl">
               <div className="flex flex-wrap items-baseline justify-between gap-4">
                 <h2 className="font-serif text-4xl font-semibold sm:text-5xl">From the blog</h2>
-                <Link href="/blog" className="text-base font-semibold text-[#8a4a12] underline-offset-4 hover:underline">
+                <Link href="/blog" className="relay inline-flex items-center gap-1.5 text-base font-semibold text-[#8a4a12] underline-offset-4 hover:underline">
                   All posts
+                  <ArrowRelay />
                 </Link>
               </div>
               <ul className="mt-10 grid gap-8 md:grid-cols-3">
@@ -83,7 +85,7 @@ export default async function HomePage() {
             </div>
             <Link
               href="/contact-us"
-              className="inline-flex min-h-12 shrink-0 items-center self-start rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9] sm:self-auto"
+              className="square-fill inline-flex min-h-12 shrink-0 items-center self-start rounded-full border border-[#f3ead9]/40 px-6 text-base font-semibold hover:border-[#f3ead9] sm:self-auto"
             >
               Ask about lessons
             </Link>
