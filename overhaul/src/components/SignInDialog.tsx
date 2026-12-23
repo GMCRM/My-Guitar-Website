@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { EyeIcon, EyeSlashIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { supabase } from '@/lib/supabase';
 
 interface Props {
@@ -28,8 +28,8 @@ function explain(error: { code?: string; status?: number; message: string }): st
 }
 
 /**
- * Sign-in for students and teachers. Fills the screen on phones, with the form
- * near the top so the keyboard doesn't cover it; a two-pane card on wider ones.
+ * Sign-in for students and teachers. A frosted card: near the top on phones,
+ * so the keyboard doesn't cover the form; centered and two-pane on wider screens.
  * A native modal dialog: it sits above everything, keeps focus inside, and
  * closes with Escape or Android's back gesture. Styles: "Sign-in" in globals.css.
  */
@@ -121,14 +121,17 @@ export default function SignInDialog({ open, onClose, next }: Props) {
         <form onSubmit={handleSubmit} className="sign-in-form">
           <button type="button" onClick={onClose} className="sign-in-close">
             <span className="sr-only">Close sign in</span>
-            <XMarkIcon className="h-6 w-6" aria-hidden="true" />
+            <svg className="sign-in-x" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12" pathLength={1} />
+              <path d="M18 6L6 18" pathLength={1} />
+            </svg>
           </button>
           <h2 id="sign-in-heading" className="font-serif text-4xl font-semibold leading-none">
             Sign in
           </h2>
-          <p className="mt-2 text-base text-[#6b5a4a]">For Chief&apos;s students and teachers.</p>
+          <p className="sign-in-muted mt-1.5 text-base">For Chief&apos;s students and teachers.</p>
 
-          <div className="mt-6">
+          <div className="mt-5">
             <label htmlFor="sign-in-email" className="block text-sm font-semibold">
               Email
             </label>
@@ -176,7 +179,7 @@ export default function SignInDialog({ open, onClose, next }: Props) {
                 type="button"
                 onClick={() => setShowPassword((shown) => !shown)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute bottom-0 right-0 flex h-[3.25rem] w-13 items-center justify-center rounded-xl text-[#6b5a4a] hover:text-[#2b1d14]"
+                className="absolute bottom-0 right-0 flex h-[3.25rem] w-13 items-center justify-center rounded-xl sign-in-muted"
               >
                 {showPassword ? <EyeSlashIcon className="h-5 w-5" aria-hidden="true" /> : <EyeIcon className="h-5 w-5" aria-hidden="true" />}
               </button>
@@ -185,7 +188,7 @@ export default function SignInDialog({ open, onClose, next }: Props) {
 
           <div role="alert">
             {error && (
-              <p id="sign-in-error" className="mt-3 text-sm font-medium leading-snug text-[#a12d17]">
+              <p id="sign-in-error" className="mt-3 text-sm font-medium leading-snug text-[#8f2410]">
                 {error}
               </p>
             )}
@@ -211,9 +214,9 @@ export default function SignInDialog({ open, onClose, next }: Props) {
             </span>
           </button>
 
-          <p className="mt-5 text-sm text-[#6b5a4a]">
+          <p className="sign-in-muted mt-4 text-sm">
             Forgot your password?{' '}
-            <Link href="/contact-us" onClick={onClose} className="inline-block py-1 font-semibold text-[#8a4a12] underline underline-offset-4 hover:text-[#602718]">
+            <Link href="/contact-us" onClick={onClose} className="inline-block py-1 font-semibold text-[#7a3f0d] underline underline-offset-4 hover:text-[#602718]">
               Ask Chief to reset it
             </Link>
           </p>
