@@ -29,7 +29,7 @@ function explain(error: { code?: string; status?: number; message: string }): st
 
 /**
  * Sign-in for students and teachers. A frosted card: near the top on phones,
- * so the keyboard doesn't cover the form; centered and two-pane on wider screens.
+ * so the keyboard doesn't cover the form; centered on wider screens.
  * A native modal dialog: it sits above everything, keeps focus inside, and
  * closes with Escape or Android's back gesture. Styles: "Sign-in" in globals.css.
  */
@@ -106,122 +106,113 @@ export default function SignInDialog({ open, onClose, next }: Props) {
       className="sign-in"
       onClose={onClose}
       onPointerDown={(e) => {
-        // The dialog itself is only hit outside the panel, on the backdrop.
+        // The dialog itself is only hit outside the card, on the backdrop.
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="sign-in-panel">
-        <div className="sign-in-photo">
-          <picture>
-            <source type="image/webp" srcSet="/images/guitar-720.webp 720w, /images/guitar-1200.webp 1200w" sizes="(min-width: 640px) 340px, 100vw" />
-            <img src="/images/guitar-1200.jpg" alt="" loading="lazy" />
-          </picture>
+      <form onSubmit={handleSubmit} className="sign-in-form">
+        <button type="button" onClick={onClose} className="sign-in-close">
+          <span className="sr-only">Close sign in</span>
+          <svg className="sign-in-x" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12" pathLength={1} />
+            <path d="M18 6L6 18" pathLength={1} />
+          </svg>
+        </button>
+        <h2 id="sign-in-heading" className="font-serif text-4xl font-semibold leading-none">
+          Sign in
+        </h2>
+        <p className="sign-in-muted mt-1.5 text-base">For Chief&apos;s students and teachers.</p>
+
+        <div className="mt-5">
+          <label htmlFor="sign-in-email" className="block text-sm font-semibold">
+            Email
+          </label>
+          <input
+            ref={emailInput}
+            id="sign-in-email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'sign-in-error' : undefined}
+            className="sign-in-input"
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="sign-in-form">
-          <button type="button" onClick={onClose} className="sign-in-close">
-            <span className="sr-only">Close sign in</span>
-            <svg className="sign-in-x" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6l12 12" pathLength={1} />
-              <path d="M18 6L6 18" pathLength={1} />
-            </svg>
-          </button>
-          <h2 id="sign-in-heading" className="font-serif text-4xl font-semibold leading-none">
-            Sign in
-          </h2>
-          <p className="sign-in-muted mt-1.5 text-base">For Chief&apos;s students and teachers.</p>
-
-          <div className="mt-5">
-            <label htmlFor="sign-in-email" className="block text-sm font-semibold">
-              Email
-            </label>
+        <div className="mt-4">
+          <label htmlFor="sign-in-password" className="block text-sm font-semibold">
+            Password
+          </label>
+          <div className="relative">
             <input
-              ref={emailInput}
-              id="sign-in-email"
-              type="email"
-              inputMode="email"
-              autoComplete="username"
+              ref={passwordInput}
+              id="sign-in-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              enterKeyHint="next"
+              enterKeyHint="go"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'sign-in-error' : undefined}
-              className="sign-in-input"
+              className="sign-in-input pr-14"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((shown) => !shown)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute bottom-0 right-0 flex h-[3.25rem] w-13 items-center justify-center rounded-xl sign-in-muted"
+            >
+              {showPassword ? <EyeSlashIcon className="h-5 w-5" aria-hidden="true" /> : <EyeIcon className="h-5 w-5" aria-hidden="true" />}
+            </button>
           </div>
+        </div>
 
-          <div className="mt-4">
-            <label htmlFor="sign-in-password" className="block text-sm font-semibold">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                ref={passwordInput}
-                id="sign-in-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="go"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? 'sign-in-error' : undefined}
-                className="sign-in-input pr-14"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((shown) => !shown)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute bottom-0 right-0 flex h-[3.25rem] w-13 items-center justify-center rounded-xl sign-in-muted"
-              >
-                {showPassword ? <EyeSlashIcon className="h-5 w-5" aria-hidden="true" /> : <EyeIcon className="h-5 w-5" aria-hidden="true" />}
-              </button>
-            </div>
-          </div>
+        <div role="alert">
+          {error && (
+            <p id="sign-in-error" className="mt-3 text-sm font-medium leading-snug text-[#8f2410]">
+              {error}
+            </p>
+          )}
+        </div>
 
-          <div role="alert">
-            {error && (
-              <p id="sign-in-error" className="mt-3 text-sm font-medium leading-snug text-[#8f2410]">
-                {error}
-              </p>
-            )}
-          </div>
+        <button type="submit" aria-disabled={status !== 'idle'} className="sign-in-submit">
+          <span className="send-label" data-place={place('idle')} aria-hidden={status !== 'idle'}>
+            Sign in
+          </span>
+          <span className="send-label" data-place={place('sending')} aria-hidden={status !== 'sending'}>
+            Signing in
+            <svg className="sign-in-string" viewBox="0 0 64 16" aria-hidden="true">
+              <path d="M1 8 Q 32 -4 63 8" />
+              <path d="M1 8 Q 32 20 63 8" />
+              <path className="ringing" d="M1 8 Q 32 -4 63 8" />
+            </svg>
+          </span>
+          <span className="send-label" data-place={place('done')} aria-hidden={status !== 'done'}>
+            <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path className="send-check" d="M4 10.5l4 4 8-9" pathLength={1} />
+            </svg>
+            You&apos;re in
+          </span>
+        </button>
 
-          <button type="submit" aria-disabled={status !== 'idle'} className="sign-in-submit">
-            <span className="send-label" data-place={place('idle')} aria-hidden={status !== 'idle'}>
-              Sign in
-            </span>
-            <span className="send-label" data-place={place('sending')} aria-hidden={status !== 'sending'}>
-              Signing in
-              <svg className="sign-in-string" viewBox="0 0 64 16" aria-hidden="true">
-                <path d="M1 8 Q 32 -4 63 8" />
-                <path d="M1 8 Q 32 20 63 8" />
-                <path className="ringing" d="M1 8 Q 32 -4 63 8" />
-              </svg>
-            </span>
-            <span className="send-label" data-place={place('done')} aria-hidden={status !== 'done'}>
-              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path className="send-check" d="M4 10.5l4 4 8-9" pathLength={1} />
-              </svg>
-              You&apos;re in
-            </span>
-          </button>
-
-          <p className="sign-in-muted mt-4 text-sm">
-            Forgot your password?{' '}
-            <Link href="/contact-us" onClick={onClose} className="inline-block py-1 font-semibold text-[#7a3f0d] underline underline-offset-4 hover:text-[#602718]">
-              Ask Chief to reset it
-            </Link>
-          </p>
-        </form>
-      </div>
+        <p className="sign-in-muted mt-4 text-sm">
+          Forgot your password?{' '}
+          <Link href="/contact-us" onClick={onClose} className="inline-block py-1 font-semibold text-[#7a3f0d] underline underline-offset-4 hover:text-[#602718]">
+            Ask Chief to reset it
+          </Link>
+        </p>
+      </form>
     </dialog>
   );
 }

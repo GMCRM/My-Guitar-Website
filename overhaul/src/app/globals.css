@@ -303,27 +303,26 @@ textarea:focus-visible {
 
 /* ---------- Sign-in (SignInDialog) ----------
    A rounded card of frosted glass floating over the blurred page. Phones: near
-   the top, so the keyboard doesn't cover the form. 640px and up: centered, with
-   the photo beside the form. */
+   the top, so the keyboard doesn't cover the form. 640px and up: centered. */
 .sign-in {
   --sign-in-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --sign-in-radius: 2rem;
-  --sign-in-gap: 0.5rem;
   position: fixed;
-  inset: max(0.75rem, env(safe-area-inset-top)) 0.75rem auto;
+  --sign-in-top: clamp(0.75rem, 10svh, 6rem);
+  inset: var(--sign-in-top) 0.75rem auto;
   width: auto;
   max-width: 28rem;
   height: fit-content;
-  max-height: calc(100dvh - 1.5rem);
+  max-height: calc(100dvh - var(--sign-in-top) - 0.75rem);
   margin: 0 auto;
   padding: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid rgba(255, 255, 255, 0.45);
   border-radius: var(--sign-in-radius);
-  background-color: rgba(248, 242, 230, 0.82);
-  -webkit-backdrop-filter: blur(28px) saturate(1.6) brightness(2.2);
-  backdrop-filter: blur(28px) saturate(1.6) brightness(2.2);
+  background-color: rgba(248, 242, 230, 0.84);
+  -webkit-backdrop-filter: blur(48px) saturate(1.3) brightness(1.5);
+  backdrop-filter: blur(48px) saturate(1.3) brightness(1.5);
   box-shadow: 0 24px 60px rgba(31, 22, 18, 0.4);
   color: var(--portal-ink);
   outline: none;
@@ -359,23 +358,12 @@ textarea:focus-visible {
 /* The page behind stays put, without shifting when its scrollbar goes. */
 html:has(.sign-in[open]) { overflow: hidden; scrollbar-gutter: stable; background-color: #1f1612; }
 
-/* The photo sits inside the glass, its corners following the card's. */
-.sign-in-photo {
-  position: relative;
-  height: clamp(7rem, 23svh, 13rem);
-  margin: var(--sign-in-gap) var(--sign-in-gap) 0;
-  overflow: hidden;
-  border-radius: calc(var(--sign-in-radius) - var(--sign-in-gap));
-  background-color: #1f1612;
-}
-.sign-in-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 66%; }
-
 /* Level with the heading; the circle lines up with the right edge of the fields. */
 .sign-in-close {
   position: absolute;
   z-index: 1;
-  top: 1rem;
-  right: 0.875rem;
+  top: 1.5rem;
+  right: 1.125rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -385,7 +373,7 @@ html:has(.sign-in[open]) { overflow: hidden; scrollbar-gutter: stable; backgroun
   color: var(--sign-in-muted);
 }
 
-.sign-in-form { --sign-in-muted: #574738; position: relative; padding: 1.25rem 1.25rem 1.25rem; }
+.sign-in-form { --sign-in-muted: #574738; position: relative; padding: 1.75rem 1.5rem 1.5rem; }
 .sign-in-muted { color: var(--sign-in-muted); }
 
 .sign-in-input {
@@ -437,14 +425,9 @@ html:has(.sign-in[open]) { overflow: hidden; scrollbar-gutter: stable; backgroun
   .sign-in-close:hover .sign-in-x { background-color: rgba(43, 29, 20, 0.18); }
 }
 
-/* Arriving: the card springs up, the photo settles, the fields follow, and the X
-   is drawn last. Leaving: the X turns as the card drops back. */
+/* Arriving: the card springs up, the fields follow, and the X is drawn last.
+   Leaving: the X turns as the card drops back. */
 @media (prefers-reduced-motion: no-preference) {
-  .sign-in-photo img { transition: transform 1.2s var(--sign-in-ease); }
-  @starting-style {
-    .sign-in[open] .sign-in-photo img { transform: scale(1.18); }
-  }
-
   .sign-in[open] .sign-in-form > :not(.sign-in-close) { animation: sign-in-follow 0.5s var(--sign-in-ease) both; }
   .sign-in[open] .sign-in-form > :nth-child(2) { animation-delay: 0.08s; }
   .sign-in[open] .sign-in-form > :nth-child(3) { animation-delay: 0.11s; }
@@ -478,14 +461,10 @@ html:has(.sign-in[open]) { overflow: hidden; scrollbar-gutter: stable; backgroun
 @media (min-width: 640px) {
   .sign-in {
     inset: 0;
-    width: min(46rem, calc(100% - 3rem));
-    max-width: none;
+    width: 26rem;
     max-height: calc(100dvh - 2rem);
     margin: auto;
   }
-  .sign-in-panel { display: grid; grid-template-columns: 5fr 6fr; }
-  .sign-in-photo { height: auto; margin: var(--sign-in-gap) 0 var(--sign-in-gap) var(--sign-in-gap); }
-  .sign-in-photo img { position: absolute; inset: 0; object-position: 42% 100%; }
-  .sign-in-form { padding: 3rem 2.25rem 2.25rem; }
-  .sign-in-close { top: 0.625rem; right: 0.625rem; }
+  .sign-in-form { padding: 2.25rem 2.25rem 2rem; }
+  .sign-in-close { top: 2rem; right: 1.875rem; }
 }
