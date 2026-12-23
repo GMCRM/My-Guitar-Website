@@ -118,12 +118,11 @@ export default function SignInDialog({ open, onClose, next }: Props) {
           </picture>
         </div>
 
-        <button type="button" onClick={onClose} className="sign-in-close">
-          <span className="sr-only">Close sign in</span>
-          <XMarkIcon className="h-6 w-6" aria-hidden="true" />
-        </button>
-
         <form onSubmit={handleSubmit} className="sign-in-form">
+          <button type="button" onClick={onClose} className="sign-in-close">
+            <span className="sr-only">Close sign in</span>
+            <XMarkIcon className="h-6 w-6" aria-hidden="true" />
+          </button>
           <h2 id="sign-in-heading" className="font-serif text-4xl font-semibold leading-none">
             Sign in
           </h2>
