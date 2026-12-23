@@ -300,3 +300,131 @@ textarea:focus-visible {
 .send-label[data-place="after"] { transform: translateY(-70%); opacity: 0; }
 .send-check { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .send-label[data-place="now"] .send-check { stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s ease-out 0.12s; }
+
+/* ---------- Sign-in (SignInDialog) ----------
+   Phones: the whole screen, photo on top, form right under it.
+   640px and up: a centered card, photo beside the form. */
+.sign-in {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--portal-paper);
+  color: var(--portal-ink);
+  outline: none;
+  opacity: 0;
+  transform: translateY(1.5rem);
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+}
+.sign-in[open] { opacity: 1; transform: none; }
+@starting-style {
+  .sign-in[open] { opacity: 0; transform: translateY(1.5rem); }
+}
+.sign-in::backdrop {
+  background-color: rgba(31, 22, 18, 0.72);
+  opacity: 0;
+  transition: opacity 0.25s ease, overlay 0.25s allow-discrete, display 0.25s allow-discrete;
+}
+.sign-in[open]::backdrop { opacity: 1; }
+@starting-style {
+  .sign-in[open]::backdrop { opacity: 0; }
+}
+/* The page behind stays put, without shifting when its scrollbar goes. */
+html:has(.sign-in[open]) { overflow: hidden; scrollbar-gutter: stable; background-color: #1f1612; }
+
+.sign-in-panel { position: relative; min-height: 100%; background-color: var(--portal-paper); }
+.sign-in-photo { height: clamp(7rem, 24svh, 13rem); overflow: hidden; background-color: #1f1612; }
+.sign-in-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 66%; }
+
+.sign-in-close {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+  background-color: rgba(31, 22, 18, 0.72);
+  color: #f3ead9;
+}
+
+.sign-in-form {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.sign-in-input {
+  display: block;
+  width: 100%;
+  height: 3.25rem;
+  margin-top: 0.375rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border: 1px solid #94836f;
+  border-radius: 0.75rem;
+  background-color: #fffdf8;
+  color: var(--portal-ink);
+  /* Under 16px, iPhones zoom the page when the field is tapped. */
+  font-size: 1rem;
+}
+.sign-in-input.pr-14 { padding-right: 3.5rem; }
+.sign-in-input:focus-visible { outline: 2px solid var(--portal-forest); outline-offset: 0; border-color: var(--portal-forest); }
+.sign-in-input[aria-invalid="true"]:not(:focus-visible) { border-color: #a12d17; }
+
+.sign-in-submit {
+  display: grid;
+  width: 100%;
+  height: 3.25rem;
+  margin-top: 1.25rem;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--portal-forest);
+  color: #fff;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.sign-in-submit:active { transform: scale(0.985); }
+.sign-in-submit[aria-disabled="true"] { cursor: default; background-color: var(--portal-deep); }
+@media (hover: hover) and (pointer: fine) {
+  .sign-in-submit:hover { background-color: var(--portal-deep); }
+}
+
+/* A plucked string rings while the sign-in is on its way: the bright line swings
+   between the two faint edges of its blur. */
+.sign-in-string { width: 4rem; height: 1rem; }
+.sign-in-string path { fill: none; stroke: #e3bd8f; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: 0.35; }
+.sign-in-string .ringing { opacity: 1; transform-box: view-box; transform-origin: center; animation: string-ring 0.22s ease-in-out infinite alternate; }
+@keyframes string-ring {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(-1); }
+}
+
+@media (min-width: 640px) {
+  .sign-in {
+    inset: 0;
+    width: min(46rem, calc(100% - 3rem));
+    height: fit-content;
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    border-radius: 1.25rem;
+    box-shadow: 0 24px 60px rgba(31, 22, 18, 0.45);
+  }
+  .sign-in-panel { display: grid; grid-template-columns: 5fr 6fr; }
+  .sign-in-photo { position: relative; height: auto; }
+  .sign-in-photo img { position: absolute; inset: 0; object-position: 42% 100%; }
+  .sign-in-form { width: 100%; max-width: none; padding: 3rem 2.25rem 2.25rem; }
+  .sign-in-close { background-color: transparent; color: var(--portal-muted); }
+  .sign-in-close:hover { background-color: rgba(43, 29, 20, 0.08); color: var(--portal-ink); }
+}

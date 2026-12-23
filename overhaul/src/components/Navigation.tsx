@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bars3Icon, XMarkIcon, UserIcon, CogIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import SignInDialog from '@/components/SignInDialog';
 
 const navigation = [
   { name: 'Home', href: '/' },
@@ -20,11 +21,8 @@ export default function Navigation() {
   const [user, setUser] = useState<User | null>(null);
   const [hasTeacherAccess, setHasTeacherAccess] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [isSigningIn, setIsSigningIn] = useState(false);
-  const [authError, setAuthError] = useState('');
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [afterSignIn, setAfterSignIn] = useState<string | null>(null);
   const isSuperAdmin = user?.email === 'grantmatai@gmail.com';
   const portalLabel = isSuperAdmin ? 'Admin Panel' : 'Teacher Portal';
 
@@ -81,56 +79,21 @@ export default function Navigation() {
   };
 
   const handleSignIn = () => {
-    setShowAuthModal(true);
+    setAfterSignIn(null);
+    setSignInOpen(true);
   };
+  const closeSignIn = useCallback(() => setSignInOpen(false), []);
 
   // Other parts of the site can open sign-in, e.g. the home page's student link:
   // window.dispatchEvent(new CustomEvent('chiefs:sign-in', { detail: { next: '/portal' } }))
-  const afterSignIn = useRef<string | null>(null);
   useEffect(() => {
     const open = (event: Event) => {
-      afterSignIn.current = (event as CustomEvent<{ next?: string }>).detail?.next ?? null;
-      setShowAuthModal(true);
+      setAfterSignIn((event as CustomEvent<{ next?: string }>).detail?.next ?? null);
+      setSignInOpen(true);
     };
     window.addEventListener('chiefs:sign-in', open);
     return () => window.removeEventListener('chiefs:sign-in', open);
   }, []);
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSigningIn(true);
-    setAuthError('');
-
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        setAuthError(error.message);
-      } else {
-        setShowAuthModal(false);
-        setEmail('');
-        setPassword('');
-        if (afterSignIn.current) {
-          router.push(afterSignIn.current);
-          afterSignIn.current = null;
-        }
-      }
-    } catch (err) {
-      setAuthError('An unexpected error occurred');
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleEnterSubmit = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      (e.currentTarget.form as HTMLFormElement | null)?.requestSubmit();
-    }
-  };
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#1f1612]">
@@ -300,79 +263,7 @@ export default function Navigation() {
         </div>
       )}
       
-      {/* Auth Modal */}
-      {showAuthModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-            <div className="fixed inset-0 bg-black/60 transition-opacity" onClick={() => setShowAuthModal(false)}></div>
-            
-            <div className="relative transform overflow-hidden rounded-lg px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-sm sm:p-6" style={{backgroundColor: '#2f3a1f'}}>
-              <form onSubmit={handleAuthSubmit}>
-                <div>
-                  <h3 className="text-base font-semibold leading-6 text-white mb-4">Sign In</h3>
-                  
-                  {authError && (
-                    <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
-                      {authError}
-                    </div>
-                  )}
-                  
-                  <div className="mb-4">
-                    <label htmlFor="email" className="block text-sm font-medium text-white mb-1">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      id="email"
-                      autoComplete="username"
-                      onKeyDown={handleEnterSubmit}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white bg-transparent placeholder-gray-300"
-                      required
-                    />
-                  </div>
-                  
-                  <div className="mb-4">
-                    <label htmlFor="password" className="block text-sm font-medium text-white mb-1">
-                      Password
-                    </label>
-                    <input
-                      type="password"
-                      id="password"
-                      autoComplete="current-password"
-                      onKeyDown={handleEnterSubmit}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-white bg-transparent placeholder-gray-300"
-                      required
-                    />
-                  </div>
-                </div>
-                
-                <div className="mt-5 sm:mt-6 flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowAuthModal(false)}
-                    className="inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
-                    style={{color: '#2f3a1f'}}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSigningIn}
-                    className="inline-flex w-full justify-center rounded-md px-3 py-2 text-sm font-semibold text-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                    style={{backgroundColor: '#8a4a12'}}
-                  >
-                    {isSigningIn ? 'Signing in...' : 'Sign In'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+      <SignInDialog open={signInOpen} onClose={closeSignIn} next={afterSignIn} />
     </header>
   );
 }
